@@ -90,13 +90,28 @@ describe("real render of fixtures/minimal.epub (SPEC §13 M1)", () => {
       expect(markerOrder(nextMarkers[0] as string)[1]).toBeGreaterThan(
         markerOrder(startMarkers[0] as string)[1],
       );
-      // The page turn is contiguous: page 2 opens on the paragraph page 1 ended
-      // in, so no text is skipped.
-      expect(nextMarkers[0]).toBe(startMarkers.at(-1));
+      // The page turn is contiguous: no text is skipped across the boundary.
+      // Page 2 opens either on the paragraph page 1 ended in (it straddled the
+      // break) or on its immediate successor (page 1 ended exactly at a
+      // paragraph edge). *Which* one happens is font-metric dependent — the
+      // boundary paragraph splits under this machine's Chromium but lands
+      // exactly at the edge under CI's headless Chromium — so the invariant is
+      // "adjacent, no gap", not the exact-split arithmetic.
+      const [lastSection, lastParagraph] = markerOrder(
+        startMarkers.at(-1) as string,
+      );
+      const [nextSection, nextParagraph] = markerOrder(
+        nextMarkers[0] as string,
+      );
+      expect(nextSection).toBe(lastSection);
+      expect(nextParagraph).toBeGreaterThanOrEqual(lastParagraph);
+      expect(nextParagraph).toBeLessThanOrEqual(lastParagraph + 1);
 
+      // prev() inverts next(): it returns to the exact page we started on, all
+      // of it — the real round-trip invariant, captured rather than hardcoded.
       const back = await r.turn("prev");
       expect(back.fraction).toBeLessThan(page2.fraction);
-      expect(markersOnPage(r.host, back)[0]).toBe(startMarkers[0]);
+      expect(markersOnPage(r.host, back)).toEqual(startMarkers);
     } finally {
       await r.dispose();
     }
