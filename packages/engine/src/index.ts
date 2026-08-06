@@ -3,12 +3,47 @@
  * management. Framework-free: no React, no imports from ui/connectors/data.
  */
 
-/** Locator payload emitted on relocation; grows in M1 (SPEC §5.1). */
-export interface Relocation {
-  /** EPUB CFI or engine-specific locator string. */
-  locator: string;
-  /** 0..1 progress fraction within the publication. */
-  fraction: number;
-}
-
 export const ENGINE_VERSION = "0.0.0";
+
+export { type CreateEngineOptions, createEngine } from "./create-engine.js";
+export {
+  EngineError,
+  EngineNotReadyError,
+  NotImplementedError,
+  UnsupportedFormatError,
+} from "./errors.js";
+export {
+  FoliateHost,
+  type FoliateHostOptions,
+} from "./foliate/foliate-host.js";
+export {
+  buildRelocation,
+  cfiFor,
+  compareCfi,
+  isCfi,
+  type RelocationInput,
+  resolveCfi,
+  resolveLocator,
+} from "./foliate/locator.js";
+export {
+  FOLIATE_MIME_EXTENSIONS,
+  isFoliateMime,
+  looksLikeZip,
+  readSourceBytes,
+  toFoliateFile,
+} from "./foliate/source.js";
+export type * from "./types.js";
+export {
+  type Archive,
+  ArchiveBudget,
+  type ArchiveEntry,
+  ArchiveError,
+  type ArchiveErrorCode,
+  type ArchiveLimits,
+  assertSafeEntryPath,
+  DEFAULT_ARCHIVE_LIMITS,
+  isDirectoryEntry,
+  isSafeEntryPath,
+  openArchive,
+  scanArchive,
+} from "./zip/index.js";

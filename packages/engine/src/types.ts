@@ -1,0 +1,165 @@
+/**
+ * EngineHost contract — SPEC §5.1.
+ *
+ * Framework-free: this module declares types only, references no framework, and
+ * imports nothing from ui/connectors/data. Everything outside `packages/engine`
+ * codes against these types, never against foliate-js or pdf.js directly.
+ */
+
+/** Reading flow. `paginated` = column pagination, `scrolled` = continuous. */
+export type Flow = "paginated" | "scrolled";
+
+/**
+ * A source the engine can stream rather than download whole (SPEC §5.1).
+ * `httpClient` lets connectors inject an authenticated fetch; the engine never
+ * builds credentials of its own (SPEC §10.2).
+ */
+export interface RemoteBookSource {
+  readonly url: string;
+  readonly httpClient?: (
+    input: string,
+    init?: RequestInit,
+  ) => Promise<Response>;
+}
+
+/** Anything the engine knows how to open. */
+export type BookSource =
+  | File
+  | Blob
+  | ArrayBuffer
+  | Uint8Array
+  | RemoteBookSource;
+
+/** Navigation target: EPUB CFI string, href, page number, or book fraction. */
+export type Locator =
+  | string
+  | { readonly page: number }
+  | { readonly fraction: number };
+
+/** Payload of the `relocate` event (SPEC §5.1). */
+export interface Relocation {
+  /** EPUB CFI of the first visible position, when the format has CFIs. */
+  readonly cfi?: string;
+  /** 1-based page number, for paged formats (PDF, fixed-layout). */
+  readonly page?: number;
+  /** 0..1 progress through the whole publication. */
+  readonly fraction: number;
+  /** Current spine/section index and total section count. */
+  readonly section: { readonly current: number; readonly total: number };
+  /** Estimated total locations in the publication, when derivable. */
+  readonly totalEstimate?: number;
+}
+
+/** Screen-space rectangle, in CSS pixels relative to the viewport. */
+export interface ScreenRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Payload of the `selection` event — enough to place a selection menu. */
+export interface SelectionInfo {
+  readonly text: string;
+  /** CFI range covering the selection. */
+  readonly cfi: string;
+  readonly rect: ScreenRect;
+}
+
+/** Payload of the `external-link` event. Never navigated automatically. */
+export interface ExternalLink {
+  readonly href: string;
+}
+
+/** Payload of the `error` event. */
+export interface EngineErrorEvent {
+  readonly message: string;
+  readonly cause?: unknown;
+}
+
+/** Search hit with the surrounding text needed to render a result row. */
+export interface SearchResult {
+  readonly cfi: string;
+  readonly sectionIndex: number;
+  readonly excerpt: {
+    readonly pre: string;
+    readonly match: string;
+    readonly post: string;
+  };
+}
+
+/** A stored highlight/note, addressed by CFI range. */
+export interface Annotation {
+  readonly id: string;
+  /** CFI range the annotation covers. */
+  readonly cfi: string;
+  readonly color?: string;
+  readonly note?: string;
+}
+
+/** Typographic and theming knobs applied to book content. */
+export interface Appearance {
+  readonly fontFamily?: string;
+  /** Base font size in CSS pixels. */
+  readonly fontSize?: number;
+  readonly lineHeight?: number;
+  /** Page margin in CSS pixels. */
+  readonly margin?: number;
+  /** Gap between columns in CSS pixels. */
+  readonly gap?: number;
+  /** CSS custom properties injected into the content document. */
+  readonly theme?: Readonly<Record<string, string>>;
+  /** Force right-to-left; otherwise taken from publication metadata. */
+  readonly rtl?: boolean;
+}
+
+/** Table-of-contents entry. */
+export interface TocItem {
+  readonly label: string;
+  readonly href: string;
+  readonly subitems: readonly TocItem[];
+}
+
+/** Immutable description of the opened publication. */
+export interface BookHandle {
+  readonly identifier: string | null;
+  readonly title: string | null;
+  readonly author: string | null;
+  readonly language: string | null;
+  /** Number of spine sections (EPUB) or pages (CBZ/fixed-layout). */
+  readonly sectionCount: number;
+  readonly fixedLayout: boolean;
+  readonly toc: readonly TocItem[];
+}
+
+/** Unsubscribe handle returned by {@link EngineHost.on}. */
+export type Unsub = () => void;
+
+/** Event name → payload map for {@link EngineHost.on}. */
+export interface EngineEventMap {
+  relocate: Relocation;
+  selection: SelectionInfo;
+  "external-link": ExternalLink;
+  error: EngineErrorEvent;
+}
+
+/**
+ * The contract everything else codes against (SPEC §5.1). Two implementations:
+ * `FoliateHost` (EPUB/MOBI/AZW3/CBZ/FB2) and `PdfHost` (pdf.js).
+ */
+export interface EngineHost {
+  open(book: BookSource): Promise<BookHandle>;
+  close(): Promise<void>;
+  goTo(target: Locator): Promise<void>;
+  next(): void;
+  prev(): void;
+  setFlow(flow: Flow): void;
+  setAppearance(a: Appearance): void;
+  search(q: string): AsyncIterable<SearchResult>;
+  addAnnotation(a: Annotation): void;
+  removeAnnotation(id: string): void;
+  on<K extends keyof EngineEventMap>(
+    ev: K,
+    cb: (payload: EngineEventMap[K]) => void,
+  ): Unsub;
+}
