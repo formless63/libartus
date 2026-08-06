@@ -22,6 +22,12 @@ import { useBooks } from "./useBooks";
 
 export interface LibraryScreenProps {
   readonly onOpenFile: (file: File, mime: string) => void;
+  /** Open a stored library book by id (resolves OPFS bytes → reader). */
+  readonly onOpenBookId: (bookId: string) => void;
+  /** Navigate to the sources screen (M2-9). */
+  readonly onOpenSources: () => void;
+  /** Navigate to the storage screen (M2-11). */
+  readonly onOpenStorage: () => void;
 }
 
 /** A cover cache instance, or `undefined` where Cache Storage is unavailable. */
@@ -36,7 +42,12 @@ function useCoverCache(): WebCoverCache | undefined {
   }, []);
 }
 
-export function LibraryScreen({ onOpenFile }: LibraryScreenProps) {
+export function LibraryScreen({
+  onOpenFile,
+  onOpenBookId,
+  onOpenSources,
+  onOpenStorage,
+}: LibraryScreenProps) {
   const db = useDeviceDb();
   const queryClient = useQueryClient();
   const coverCache = useCoverCache();
@@ -70,6 +81,20 @@ export function LibraryScreen({ onOpenFile }: LibraryScreenProps) {
       <header className="flex flex-wrap items-center gap-4 border-b border-[var(--ep-border)] p-3">
         <h1 className="text-xl font-semibold">Endpaper</h1>
         <OpenFileButton onOpen={onOpenFile} />
+        <button
+          type="button"
+          onClick={onOpenSources}
+          className="rounded border border-[var(--ep-border)] px-3 py-1 text-sm focus-visible:outline-2 focus-visible:outline-[var(--ep-accent)]"
+        >
+          Sources
+        </button>
+        <button
+          type="button"
+          onClick={onOpenStorage}
+          className="rounded border border-[var(--ep-border)] px-3 py-1 text-sm focus-visible:outline-2 focus-visible:outline-[var(--ep-accent)]"
+        >
+          Storage
+        </button>
         {import.meta.env.DEV && (
           <button
             type="button"
@@ -104,10 +129,7 @@ export function LibraryScreen({ onOpenFile }: LibraryScreenProps) {
         <LibraryGrid
           items={books}
           groupBySeries={groupBySeries}
-          onOpenBook={() => {
-            // Opening a library book (fetch/stream its file into the reader) is
-            // M2-9/M2-10 work; the grid cell is wired but inert until then.
-          }}
+          onOpenBook={(item) => onOpenBookId(item.id)}
           coverCache={coverCache}
           emptyLabel={
             query.isLoading ? "Loading…" : "No books yet. Use “Open book…”."

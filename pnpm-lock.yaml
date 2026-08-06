@@ -49,6 +49,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@endpaper/connectors':
+        specifier: workspace:*
+        version: link:../../packages/connectors
       '@endpaper/data':
         specifier: workspace:*
         version: link:../../packages/data

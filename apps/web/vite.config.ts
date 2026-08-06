@@ -120,6 +120,25 @@ export default defineConfig({
     appContentSecurityPolicy(),
     crossOriginIsolation(),
   ],
+  // ── DEV-ONLY OPDS proxy (M2-10) ───────────────────────────────────────────
+  // A browser fetch to a cross-origin OPDS host (gutenberg.org) is CORS-blocked;
+  // the real authenticated proxy is the M5 sync-server (SPEC §7.3). For a WORKING
+  // M2 dev demo only, this same-origin route forwards to the Gutenberg OPDS host
+  // so browse/download work end-to-end locally. The web `HttpClient` rewrites
+  // preset origins onto this path (see `src/connectors/webHttpClient.ts`, which
+  // MUST stay in sync with the route below). This weakens no security invariant:
+  // it is dev-server only (absent from the production build — nginx serves static
+  // files, SPEC §11.1), still a same-origin fetch, and the web client stores no
+  // credentials. Production cross-origin browse depends on the M5 proxy.
+  server: {
+    proxy: {
+      "/opds/gutenberg": {
+        target: "https://www.gutenberg.org",
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/opds\/gutenberg/, ""),
+      },
+    },
+  },
   // sqlocal build requirements (M2-2 findings, SPEC §7.2): its OPFS driver runs
   // sqlite-wasm inside a Web Worker that is an ES module, so workers must be
   // bundled as ESM — the classic-worker default breaks its `import`s. And

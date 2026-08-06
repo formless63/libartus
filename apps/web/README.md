@@ -57,3 +57,24 @@ content document stays isolated too. Verified under Playwright with
 same-origin, a blob: subresource image loads, and a blob: worker boots — so
 `require-corp` (the pair sqlocal documents) is used rather than the looser
 `credentialless`; nothing here needs credentialless.
+
+## Dev-only OPDS proxy (M2-10)
+
+Browsing a cross-origin OPDS source (e.g. gutenberg.org) from the browser is
+CORS-blocked — those hosts send no `Access-Control-Allow-Origin`. The real fix
+is the authenticated sync-server proxy (SPEC §7.3, M5): the web client holds
+zero credentials and browses through it.
+
+Until M5, `vite.config.ts` defines a **dev-server-only** `server.proxy` route
+so browse/download work end-to-end locally:
+
+    /opds/gutenberg/*  →  https://www.gutenberg.org/*
+
+The web `HttpClient` (`src/connectors/webHttpClient.ts`) rewrites known preset
+origins onto that path in dev (`toRequestUrl`). Keep the two halves in sync: the
+rewrite here and the proxy target there.
+
+This is dev-only and weakens no security invariant: it is absent from the
+production build (nginx serves static files, SPEC §11.1), the fetch stays
+same-origin, and the web client stores no credentials. **Production cross-origin
+browse depends on the M5 sync-server proxy.**

@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@endpaper/connectors": "workspace:*",
     "@endpaper/data": "workspace:*",
     "@endpaper/engine": "workspace:*",
     "@endpaper/ui": "workspace:*",
