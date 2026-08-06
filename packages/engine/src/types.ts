@@ -6,6 +6,8 @@
  * codes against these types, never against foliate-js or pdf.js directly.
  */
 
+import type { PanelRect, ReadingMode } from "./panelizer/types.js";
+
 /** Reading flow. `paginated` = column pagination, `scrolled` = continuous. */
 export type Flow = "paginated" | "scrolled";
 
@@ -219,5 +221,77 @@ export interface EngineHost {
   on<K extends keyof EngineEventMap>(
     ev: K,
     cb: (payload: EngineEventMap[K]) => void,
+  ): Unsub;
+}
+
+/**
+ * Payload of the `panel` event / of {@link PanelHost.panelsForCurrentPage}
+ * (SPEC §5.3, §8). Everything a panel-mode UI needs to render one panel:
+ *
+ * The UI applies a CSS transform that brings {@link rect} to fill the viewport
+ * and shows `panel`/`panelCount`; it runs the panelizer nowhere and computes no
+ * geometry of its own. `rect` is normalised to the page (0..1), so the UI scales
+ * it by the rendered page box.
+ */
+export interface PanelRelocation {
+  /** 1-based comic page (matches {@link Relocation.page}). */
+  readonly page: number;
+  /** 1-based index of the current panel within the page. */
+  readonly panel: number;
+  /** Total panels on this page (1 when the page fell back to full-page). */
+  readonly panelCount: number;
+  /** Normalised zoom target (0..1): the panel to bring to the viewport. */
+  readonly rect: PanelRect;
+  /** Reading direction the panels were ordered for. */
+  readonly mode: ReadingMode;
+  /** Whether full-page (skip-panels) mode is active; then `rect` is the page. */
+  readonly fullPage: boolean;
+  /** Whether the panelizer had no confident cut and fell back (SPEC §5.3 step 7). */
+  readonly fallback: boolean;
+}
+
+/**
+ * Event map for the comic host: the base engine events plus `panel`. Panel mode
+ * is comic-only and additive, so it lives here rather than on the shared
+ * {@link EngineEventMap} — {@link PanelHost.on} is generic over this superset.
+ */
+export interface ComicEventMap extends EngineEventMap {
+  panel: PanelRelocation;
+}
+
+/**
+ * Panel-aware navigation, exposed by the comic host additively over
+ * {@link EngineHost} (SPEC §8). A host provides it only for image comics (CBZ
+ * blob or streamed {@link PageProvider}); narrow to it with `isPanelHost`.
+ *
+ * Panel mode is a layer over the page-level `next`/`prev`, which keep working
+ * unchanged. `advance` (SPEC §8) is {@link panelNext}: next panel within the
+ * page, else the next page's first panel; {@link toggleFullPage} is the
+ * long-press. The current panel is published via `on('panel', …)`.
+ */
+export interface PanelHost {
+  /** True when this host can panelise the open book (an image comic). */
+  readonly panelsAvailable: boolean;
+  /** Whether panel mode is currently active. */
+  readonly panelMode: boolean;
+  /** Whether full-page (skip-panels) mode is active. */
+  readonly fullPage: boolean;
+  /** Enter (or, with `false`, leave) panel mode. */
+  enablePanelMode(on?: boolean): void;
+  /** Leave panel mode; page-level `next`/`prev` resume. */
+  disablePanelMode(): void;
+  /** Advance: next panel within the page, else the next page's first panel. */
+  panelNext(): void;
+  /** Retreat: previous panel, else the previous page's last panel. */
+  panelPrev(): void;
+  /** Enter or leave full-page (skip-panels) mode. */
+  setFullPage(on: boolean): void;
+  /** Toggle full-page mode (SPEC §8 long-press). */
+  toggleFullPage(): void;
+  /** The current panel, computing the page's panels if needed. */
+  panelsForCurrentPage(): Promise<PanelRelocation | null>;
+  on<K extends keyof ComicEventMap>(
+    ev: K,
+    cb: (payload: ComicEventMap[K]) => void,
   ): Unsub;
 }

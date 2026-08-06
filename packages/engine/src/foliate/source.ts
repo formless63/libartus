@@ -35,6 +35,11 @@ export function isFoliateMime(mime: string): boolean {
   return Object.hasOwn(FOLIATE_MIME_EXTENSIONS, mime);
 }
 
+/** True when `mime` is a comic archive (CBZ/CBR) — the panelizer's input. */
+export function isComicMime(mime: string): boolean {
+  return FOLIATE_MIME_EXTENSIONS[mime] === "cbz";
+}
+
 function isRemoteSource(source: BookSource): source is RemoteBookSource {
   return typeof source === "object" && source !== null && "url" in source;
 }

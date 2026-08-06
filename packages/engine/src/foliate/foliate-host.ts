@@ -31,8 +31,9 @@ import type {
   FoliateTocItem,
   View,
 } from "foliate-js/view.js";
-import { EngineError, EngineNotReadyError } from "../errors.js";
+import { EngineError, EngineNotReadyError, PageError } from "../errors.js";
 import { highlightColor } from "../highlight.js";
+import type { ReadingMode } from "../panelizer/index.js";
 import { guardBookResources, installSandboxGuard } from "../sandbox/index.js";
 import { matcherOptions, searchRange, toExcerpt } from "../search.js";
 import type {
@@ -40,21 +41,30 @@ import type {
   Appearance,
   BookHandle,
   BookSource,
-  EngineEventMap,
+  ComicEventMap,
   EngineHost,
   Flow,
   Locator,
   PageProvider,
+  PanelHost,
+  PanelRelocation,
   Relocation,
   SearchOptions,
   SearchResult,
   TocItem,
   Unsub,
 } from "../types.js";
-import type { ArchiveLimits } from "../zip/index.js";
+import { type ArchiveLimits, openArchive } from "../zip/index.js";
+import { decodeImageBitmap, type ImageDecoder } from "./decode-image.js";
 import { buildRelocation, cfiFor, resolveLocator } from "./locator.js";
-import { providerComicLoader } from "./page-provider.js";
-import { isPageProvider, toFoliateFile } from "./source.js";
+import { type ComicLoader, providerComicLoader } from "./page-provider.js";
+import { PanelNavigator, type PanelPageSource } from "./panel-nav.js";
+import {
+  isComicMime,
+  isPageProvider,
+  looksLikeZip,
+  toFoliateFile,
+} from "./source.js";
 
 /** foliate-js progress weighting: bytes per location / per minute of reading. */
 const SIZE_PER_LOCATION = 1500;
@@ -126,6 +136,12 @@ export interface FoliateHostOptions {
    * {@link DEFAULT_MAX_PAGE_BYTES}.
    */
   readonly maxPageBytes?: number;
+  /**
+   * Decoder the panelizer reads a comic page's pixels through (SPEC §5.3).
+   * Defaults to {@link decodeImageBitmap} (browser `createImageBitmap` + canvas);
+   * headless callers inject a byte-level decoder since jsdom has neither.
+   */
+  readonly decodeImage?: ImageDecoder;
 }
 
 /** view.js registers `<foliate-view>` on evaluation, so it must load lazily. */
@@ -160,11 +176,18 @@ function toTocItems(
   }));
 }
 
-export class FoliateHost implements EngineHost {
+export class FoliateHost implements EngineHost, PanelHost {
   readonly #options: FoliateHostOptions;
   readonly #listeners = new Map<string, Set<(payload: unknown) => void>>();
   /** Stored by id, in insertion order; replayed onto every new overlay. */
   readonly #annotations = new Map<string, Annotation>();
+
+  /** Panel-mode controller (SPEC §8), present only for image comics. */
+  #panelNav: PanelNavigator | null = null;
+  /** Streamed-comic loader, the byte seam for its panel source. */
+  #providerLoader: ComicLoader | null = null;
+  /** CBZ page bytes by entry filename, the byte seam for the blob-comic panel source. */
+  #comicBytesByName: Map<string, Uint8Array> | null = null;
 
   #book: FoliateBook | null = null;
   #progress: SectionProgress | null = null;
@@ -268,6 +291,8 @@ export class FoliateHost implements EngineHost {
       toc: toTocItems(book.toc),
     };
 
+    this.#setupPanelNav();
+
     if (this.#options.container) await this.attach(this.#options.container);
     return this.#handle;
   }
@@ -282,8 +307,30 @@ export class FoliateHost implements EngineHost {
       this.#options.mime,
       this.#options.archiveLimits,
     );
+    // For a CBZ, keep the decoded page bytes so the panelizer reads exactly what
+    // the renderer does — matched to sections by entry name, not by re-deriving
+    // foliate's page ordering. Non-zip comic containers (CBR) simply get no
+    // panel source and fall back to page-level navigation.
+    if (isComicMime(this.#options.mime)) {
+      this.#comicBytesByName = await this.#comicBytesFromFile(file);
+    }
     const { makeBook } = await loadFoliateView();
     return makeBook(file);
+  }
+
+  /** Read a comic archive's image entries into a name→bytes map, or `null`. */
+  async #comicBytesFromFile(
+    file: File,
+  ): Promise<Map<string, Uint8Array> | null> {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!looksLikeZip(bytes)) return null;
+    const archive = openArchive(bytes, this.#options.archiveLimits);
+    const map = new Map<string, Uint8Array>();
+    for (const name of archive.names) {
+      const entry = archive.read(name);
+      if (entry) map.set(name, entry);
+    }
+    return map;
   }
 
   /**
@@ -297,7 +344,75 @@ export class FoliateHost implements EngineHost {
     const loader = providerComicLoader(provider, {
       maxPageBytes: this.#options.maxPageBytes,
     });
+    this.#providerLoader = loader;
     return makeComicBook(loader, { name: "comic.cbz" });
+  }
+
+  /**
+   * Build the panel-mode controller for the open book, if it is an image comic
+   * (a CBZ blob or a streamed page provider). Fixed-layout non-comics and reflow
+   * books get none, so {@link panelsAvailable} is `false` and the panel methods
+   * no-op — panel mode is strictly additive over page-level navigation.
+   */
+  #setupPanelNav(): void {
+    this.#panelNav = null;
+    const source = this.#buildPanelSource();
+    if (!source) return;
+    this.#panelNav = new PanelNavigator({
+      source,
+      decode: this.#options.decodeImage ?? decodeImageBitmap,
+      mode: () => this.#panelReadingMode(),
+      turnPage: (direction) => {
+        if (direction === 1) this.next();
+        else this.prev();
+      },
+      emit: (payload) => this.emit("panel", payload),
+    });
+  }
+
+  /** The byte seam the panelizer reads pages through, per open path. */
+  #buildPanelSource(): PanelPageSource | null {
+    const book = this.#book;
+    if (!book || book.rendition?.layout !== "pre-paginated") return null;
+    const loader = this.#providerLoader;
+    if (loader) {
+      return {
+        pageCount: () => book.sections.length,
+        pageBytes: (index) => loader.pageBytes(index),
+      };
+    }
+    const map = this.#comicBytesByName;
+    if (map) {
+      return {
+        pageCount: () => book.sections.length,
+        pageBytes: (index) => {
+          const id = book.sections[index]?.id;
+          const bytes = id ? map.get(id) : undefined;
+          if (!bytes) {
+            return Promise.reject(
+              new PageError(
+                "not-an-image",
+                `panel: no image bytes for comic page ${index}`,
+              ),
+            );
+          }
+          return Promise.resolve(bytes);
+        },
+      };
+    }
+    return null;
+  }
+
+  /**
+   * Reading direction for panel ordering (SPEC §5.3 step 6). An explicit
+   * appearance override wins; otherwise the book's own direction, defaulting to
+   * LTR.
+   */
+  #panelReadingMode(): ReadingMode {
+    if (this.#appearance.rtl !== undefined) {
+      return this.#appearance.rtl ? "rtl" : "ltr";
+    }
+    return this.#book?.dir === "rtl" ? "rtl" : "ltr";
   }
 
   /**
@@ -380,6 +495,9 @@ export class FoliateHost implements EngineHost {
     this.#handle = null;
     this.#annotations.clear();
     this.#navigation = Promise.resolve();
+    this.#panelNav = null;
+    this.#providerLoader = null;
+    this.#comicBytesByName = null;
   }
 
   /**
@@ -474,6 +592,9 @@ export class FoliateHost implements EngineHost {
   setAppearance(appearance: Appearance): void {
     this.#appearance = { ...this.#appearance, ...appearance };
     this.#applyRendererSettings();
+    // A flipped RTL changes panel order (SPEC §5.3 step 6); re-emit so the UI's
+    // current panel follows without a page turn.
+    if (appearance.rtl !== undefined) void this.#panelNav?.refresh();
   }
 
   /**
@@ -549,9 +670,9 @@ export class FoliateHost implements EngineHost {
       .catch((cause) => this.#emitError("removeAnnotation failed", cause));
   }
 
-  on<K extends keyof EngineEventMap>(
+  on<K extends keyof ComicEventMap>(
     event: K,
-    callback: (payload: EngineEventMap[K]) => void,
+    callback: (payload: ComicEventMap[K]) => void,
   ): Unsub {
     let set = this.#listeners.get(event);
     if (!set) {
@@ -566,11 +687,61 @@ export class FoliateHost implements EngineHost {
   }
 
   /** Dispatch to `on()` subscribers. Public so tests can drive the event path. */
-  emit<K extends keyof EngineEventMap>(
+  emit<K extends keyof ComicEventMap>(
     event: K,
-    payload: EngineEventMap[K],
+    payload: ComicEventMap[K],
   ): void {
     for (const listener of this.#listeners.get(event) ?? []) listener(payload);
+  }
+
+  // --- Panel-aware navigation (SPEC §8), additive over page-level next/prev ---
+
+  /** True when the open book is an image comic the panelizer can read. */
+  get panelsAvailable(): boolean {
+    return this.#panelNav !== null;
+  }
+
+  /** Whether panel mode is currently active. */
+  get panelMode(): boolean {
+    return this.#panelNav?.enabled ?? false;
+  }
+
+  /** Whether full-page (skip-panels) mode is active. */
+  get fullPage(): boolean {
+    return this.#panelNav?.fullPage ?? false;
+  }
+
+  /** Enter (or, with `false`, leave) panel mode. No-op without a comic. */
+  enablePanelMode(on = true): void {
+    if (on) void this.#panelNav?.enable();
+    else this.#panelNav?.disable();
+  }
+
+  disablePanelMode(): void {
+    this.#panelNav?.disable();
+  }
+
+  /** Advance: next panel within the page, else the next page's first panel. */
+  panelNext(): void {
+    void this.#panelNav?.next();
+  }
+
+  /** Retreat: previous panel, else the previous page's last panel. */
+  panelPrev(): void {
+    void this.#panelNav?.prev();
+  }
+
+  setFullPage(on: boolean): void {
+    void this.#panelNav?.setFullPage(on);
+  }
+
+  toggleFullPage(): void {
+    void this.#panelNav?.toggleFullPage();
+  }
+
+  /** The current panel, or `null` when the book is not a comic. */
+  panelsForCurrentPage(): Promise<PanelRelocation | null> {
+    return this.#panelNav?.panelsForCurrentPage() ?? Promise.resolve(null);
   }
 
   #requireBook(operation: string): FoliateBook {
@@ -605,6 +776,13 @@ export class FoliateHost implements EngineHost {
         ? { page: detail.section.current + 1 }
         : {}),
     });
+
+    // Keep the panel controller on the page foliate just settled: in panel mode
+    // this emits the landing panel (first on a forward turn, last on a backward
+    // one), which is what carries panel-step across a page boundary.
+    if (this.#panelNav && detail.section) {
+      void this.#panelNav.onPageSettled(detail.section.current);
+    }
   };
 
   /**

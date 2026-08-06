@@ -40,6 +40,13 @@ export interface ComicLoader {
   loadBlob(name: string): Promise<Blob | null>;
   getSize(name: string): number;
   getComment(): Promise<string | null>;
+  /**
+   * Validated encoded bytes of page `index` (0-based), reusing the same fetch
+   * cache `loadBlob` fills. This is the seam the panelizer reads a streamed page
+   * through — the same bytes the renderer sees, size-bounded and sniffed — so a
+   * streamed page panelises identically to the same page out of a CBZ.
+   */
+  pageBytes(index: number): Promise<Uint8Array>;
 }
 
 /** A validated page: its bytes and the image MIME type they were sniffed as. */
@@ -247,6 +254,14 @@ export function providerComicLoader(
     entries: names.map((filename) => ({ filename })),
     getSize: () => NOMINAL_PAGE_SIZE,
     getComment: () => Promise.resolve(null),
+    pageBytes(index: number): Promise<Uint8Array> {
+      if (index < 0 || index >= count) {
+        return Promise.reject(
+          new RangeError(`page ${index} is out of range 0..${count - 1}`),
+        );
+      }
+      return fetchValidated(index).then((page) => page.bytes);
+    },
     async loadBlob(name: string): Promise<Blob | null> {
       const index = indexByName.get(name);
       if (index === undefined) return null;

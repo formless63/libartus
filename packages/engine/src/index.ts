@@ -19,6 +19,10 @@ export {
   UnsupportedFormatError,
 } from "./errors.js";
 export {
+  decodeImageBitmap,
+  type ImageDecoder,
+} from "./foliate/decode-image.js";
+export {
   FoliateHost,
   type FoliateHostOptions,
 } from "./foliate/foliate-host.js";
@@ -32,13 +36,21 @@ export {
   resolveLocator,
 } from "./foliate/locator.js";
 export {
+  type ComicLoader,
   DEFAULT_MAX_PAGE_BYTES,
   type PageProviderOptions,
   providerComicLoader,
   sniffImageType,
 } from "./foliate/page-provider.js";
 export {
+  isPanelHost,
+  PanelNavigator,
+  type PanelNavigatorDeps,
+  type PanelPageSource,
+} from "./foliate/panel-nav.js";
+export {
   FOLIATE_MIME_EXTENSIONS,
+  isComicMime,
   isFoliateMime,
   isPageProvider,
   looksLikeZip,
