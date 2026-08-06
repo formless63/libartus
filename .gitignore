@@ -13,3 +13,5 @@ docker/dev-servers/data/
 docker/dev-servers/library/
 *.log
 .DS_Store
+dist-ts/
+*.tsbuildinfo
