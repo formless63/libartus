@@ -136,6 +136,25 @@ declare module "foliate-js/view.js" {
   }
 }
 
+declare module "foliate-js/comic-book.js" {
+  import type { FoliateBook } from "foliate-js/view.js";
+
+  /** The loader `makeComicBook` reads: entries plus per-name blob/size access. */
+  export interface ComicBookLoader {
+    readonly entries: readonly { readonly filename: string }[];
+    loadBlob(name: string): Promise<Blob | null> | Blob | null;
+    getSize(name: string): number;
+    /** ComicBookInfo JSON comment, if any; parse failure falls back to title. */
+    getComment?: () => Promise<string | null> | string | null;
+  }
+
+  /** Build a fixed-layout comic book (one section per image) from a loader. */
+  export function makeComicBook(
+    loader: ComicBookLoader,
+    file: { readonly name: string },
+  ): Promise<FoliateBook>;
+}
+
 declare module "foliate-js/overlayer.js" {
   /** A rectangle in the content frame's viewport coordinates. */
   export interface OverlayRect {

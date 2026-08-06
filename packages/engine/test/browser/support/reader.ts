@@ -18,7 +18,7 @@
  */
 
 import { FoliateHost } from "../../../src/foliate/foliate-host.js";
-import type { Relocation } from "../../../src/types.js";
+import type { BookSource, Relocation } from "../../../src/types.js";
 import { EPUB_MIME } from "./fixtures.js";
 
 /** Viewport the tests paginate into. Fixed so page boundaries are stable. */
@@ -58,9 +58,9 @@ export interface Reader {
   dispose(): Promise<void>;
 }
 
-/** Open `bytes` and render them into a laid-out container. */
+/** Open `source` and render it into a laid-out container. */
 export async function openReader(
-  bytes: Uint8Array<ArrayBuffer>,
+  source: BookSource,
   options: { mime?: string; allowRemoteResources?: boolean } = {},
 ): Promise<Reader> {
   const container = document.createElement("div");
@@ -76,7 +76,7 @@ export async function openReader(
   const relocations: Relocation[] = [];
   host.on("relocate", (relocation) => relocations.push(relocation));
 
-  await host.open(bytes);
+  await host.open(source);
   await host.attach(container);
 
   const last = (): Relocation => {

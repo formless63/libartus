@@ -22,13 +22,34 @@ export interface RemoteBookSource {
   ) => Promise<Response>;
 }
 
-/** Anything the engine knows how to open. */
+/**
+ * A comic streamed page-by-page (SPEC §6.4 — OPDS-PSE / Komga).
+ *
+ * The engine owns this rendering contract; it does not own the transport. A
+ * connector's PSE/Komga client structurally satisfies `{count, fetchPage}`
+ * without either package importing the other (the engine imports nothing from
+ * connectors). `fetchPage` is called lazily, one 0-based page at a time, and
+ * its bytes are untrusted: the comic host size-bounds and image-sniffs every
+ * page before rendering it (SPEC §10.1).
+ */
+export interface PageProvider {
+  /** Total page count. */
+  readonly count: number;
+  /** Fetch the encoded image bytes of page `index` (0-based). */
+  fetchPage(index: number): Promise<Uint8Array>;
+}
+
+/**
+ * Anything the engine knows how to open. A {@link PageProvider} routes to the
+ * comic host's streamed-page path; everything else is read as bytes.
+ */
 export type BookSource =
   | File
   | Blob
   | ArrayBuffer
   | Uint8Array
-  | RemoteBookSource;
+  | RemoteBookSource
+  | PageProvider;
 
 /** Navigation target: EPUB CFI string, href, page number, or book fraction. */
 export type Locator =

@@ -14,6 +14,8 @@ export {
   EngineError,
   EngineNotReadyError,
   NotImplementedError,
+  PageError,
+  type PageErrorCode,
   UnsupportedFormatError,
 } from "./errors.js";
 export {
@@ -30,8 +32,15 @@ export {
   resolveLocator,
 } from "./foliate/locator.js";
 export {
+  DEFAULT_MAX_PAGE_BYTES,
+  type PageProviderOptions,
+  providerComicLoader,
+  sniffImageType,
+} from "./foliate/page-provider.js";
+export {
   FOLIATE_MIME_EXTENSIONS,
   isFoliateMime,
+  isPageProvider,
   looksLikeZip,
   readSourceBytes,
   toFoliateFile,

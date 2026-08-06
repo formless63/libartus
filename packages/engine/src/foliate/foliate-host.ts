@@ -17,6 +17,7 @@
  * `test/sandbox.tripwire.test.ts` fails the build if any of that drifts.
  */
 
+import { makeComicBook } from "foliate-js/comic-book.js";
 import { Overlayer } from "foliate-js/overlayer.js";
 import {
   SectionProgress,
@@ -43,6 +44,7 @@ import type {
   EngineHost,
   Flow,
   Locator,
+  PageProvider,
   Relocation,
   SearchOptions,
   SearchResult,
@@ -51,7 +53,8 @@ import type {
 } from "../types.js";
 import type { ArchiveLimits } from "../zip/index.js";
 import { buildRelocation, cfiFor, resolveLocator } from "./locator.js";
-import { toFoliateFile } from "./source.js";
+import { providerComicLoader } from "./page-provider.js";
+import { isPageProvider, toFoliateFile } from "./source.js";
 
 /** foliate-js progress weighting: bytes per location / per minute of reading. */
 const SIZE_PER_LOCATION = 1500;
@@ -117,6 +120,12 @@ export interface FoliateHostOptions {
   readonly allowRemoteResources?: boolean;
   /** Override the SPEC §10.1 zip-bomb caps (tests only; defaults are normative). */
   readonly archiveLimits?: Partial<ArchiveLimits>;
+  /**
+   * Per-page byte cap for the streamed-comic path (SPEC §6.4). A fetched page
+   * over this size is refused before it is rendered. Defaults to
+   * {@link DEFAULT_MAX_PAGE_BYTES}.
+   */
+  readonly maxPageBytes?: number;
 }
 
 /** view.js registers `<foliate-view>` on evaluation, so it must load lazily. */
@@ -224,13 +233,12 @@ export class FoliateHost implements EngineHost {
   }
 
   async open(source: BookSource): Promise<BookHandle> {
-    const file = await toFoliateFile(
-      source,
-      this.#options.mime,
-      this.#options.archiveLimits,
-    );
-    const { makeBook } = await loadFoliateView();
-    const book = await makeBook(file);
+    // A streamed comic (SPEC §6.4) has no downloadable file; it is built into
+    // the same fixed-layout comic book from a lazy page provider. Every other
+    // source is read whole and handed to foliate's format sniffing.
+    const book = isPageProvider(source)
+      ? await this.#openPageProvider(source)
+      : await this.#openFile(source);
 
     // SPEC §5.2: no renderer may see a section URL that has not been proven
     // blob:-delivered and given a CSP. Installed before the book is reachable.
@@ -262,6 +270,34 @@ export class FoliateHost implements EngineHost {
 
     if (this.#options.container) await this.attach(this.#options.container);
     return this.#handle;
+  }
+
+  /**
+   * Read a downloadable source into a foliate book: run the §10.1 archive
+   * guards and re-encode (`toFoliateFile`), then let foliate sniff the format.
+   */
+  async #openFile(source: BookSource): Promise<FoliateBook> {
+    const file = await toFoliateFile(
+      source,
+      this.#options.mime,
+      this.#options.archiveLimits,
+    );
+    const { makeBook } = await loadFoliateView();
+    return makeBook(file);
+  }
+
+  /**
+   * Build a fixed-layout comic book over a lazy {@link PageProvider} (SPEC
+   * §6.4). Nothing is fetched here: each page is pulled on first load, then
+   * size-bounded and image-sniffed, and the following page is prefetched. The
+   * resulting book is otherwise indistinguishable from a downloaded CBZ, so the
+   * render, resource-guard, and progress layers are unchanged.
+   */
+  async #openPageProvider(provider: PageProvider): Promise<FoliateBook> {
+    const loader = providerComicLoader(provider, {
+      maxPageBytes: this.#options.maxPageBytes,
+    });
+    return makeComicBook(loader, { name: "comic.cbz" });
   }
 
   /**

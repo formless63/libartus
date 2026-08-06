@@ -8,7 +8,8 @@
  * zip.js.
  */
 
-import type { BookSource, RemoteBookSource } from "../types.js";
+import { EngineError } from "../errors.js";
+import type { BookSource, PageProvider, RemoteBookSource } from "../types.js";
 import {
   type ArchiveLimits,
   openArchive,
@@ -38,6 +39,21 @@ function isRemoteSource(source: BookSource): source is RemoteBookSource {
   return typeof source === "object" && source !== null && "url" in source;
 }
 
+/**
+ * True when `source` is a {@link PageProvider} — a streamed comic (SPEC §6.4)
+ * rather than a downloadable file. Structural, so a connector's client matches
+ * without depending on the engine's type.
+ */
+export function isPageProvider(source: BookSource): source is PageProvider {
+  return (
+    typeof source === "object" &&
+    source !== null &&
+    "fetchPage" in source &&
+    typeof (source as PageProvider).fetchPage === "function" &&
+    typeof (source as PageProvider).count === "number"
+  );
+}
+
 /** Local zip signature (`PK\x03\x04`) — the same probe foliate-js uses. */
 export function looksLikeZip(bytes: Uint8Array): boolean {
   return (
@@ -52,6 +68,14 @@ export function looksLikeZip(bytes: Uint8Array): boolean {
 export async function readSourceBytes(source: BookSource): Promise<Uint8Array> {
   if (source instanceof Uint8Array) return source;
   if (source instanceof ArrayBuffer) return new Uint8Array(source);
+  if (isPageProvider(source)) {
+    // A streamed comic has no single byte stream to read; it is opened through
+    // the comic host's page-provider path, not this one.
+    throw new EngineError(
+      "a PageProvider is a streamed comic (SPEC §6.4); open it with the " +
+        "comic host's streamed-page path, not as file bytes",
+    );
+  }
   if (isRemoteSource(source)) {
     // Range-streamed reads are M4 (PSE/Komga); M1 downloads the whole file.
     const fetcher = source.httpClient ?? ((input: string) => fetch(input));

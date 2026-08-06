@@ -26,6 +26,30 @@ export class UnsupportedFormatError extends EngineError {
   }
 }
 
+/** Why a streamed comic page (SPEC §6.4) was refused. */
+export type PageErrorCode = "empty" | "too-large" | "not-an-image";
+
+/**
+ * A `PageProvider` handed back bytes the comic host will not render: absent,
+ * over the per-page byte cap, or not a recognised raster image. A streamed page
+ * is a single image rather than an archive, but the provider is still untrusted
+ * input (SPEC §10.1), so these are the single-page analogues of the archive
+ * guards.
+ */
+export class PageError extends EngineError {
+  readonly code: PageErrorCode;
+
+  constructor(
+    code: PageErrorCode,
+    message: string,
+    options?: { cause?: unknown },
+  ) {
+    super(message, options);
+    this.name = "PageError";
+    this.code = code;
+  }
+}
+
 /** A declared part of the EngineHost surface that a later task fills in. */
 export class NotImplementedError extends EngineError {
   constructor(what: string, backlogId: string) {
