@@ -1,0 +1,9 @@
+# osv-scanner triage. CI (§10.5) must fail on high/critical; osv-scanner
+# defaults to failing on ANY severity, so triaged sub-threshold advisories are
+# recorded here with a reason and a re-triage date rather than blanket-lowering
+# the scanner's threshold. Anything NOT listed here still fails the scan.
+
+[[IgnoredVulns]]
+id = "GHSA-67mh-4wv8-2f99"
+ignoreUntil = 2027-02-06T00:00:00Z
+reason = "esbuild dev-server SSRF, CVSS 5.3 moderate (< §10.5 high/critical fail threshold). Dev-only and gate-irrelevant: esbuild@0.18.20 is pinned transitively by drizzle-kit's deprecated @esbuild-kit tooling and used only for migration generation (gen:migrations) — never in the app build, runtime, or a served dev server. Migrations are already committed, so drizzle-kit is off the build/test path entirely. A scoped pnpm override could not dislodge the hard @esbuild-kit pin without risking that tooling. Re-triage 2027-02-06 or when drizzle-kit drops @esbuild-kit / esbuild 0.18."
