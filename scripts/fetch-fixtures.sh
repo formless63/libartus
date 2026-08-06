@@ -11,6 +11,13 @@ echo "-> Standard Ebooks: Alice's Adventures in Wonderland (advanced epub)"
 curl -fsSL -A "$UA" -o fixtures/external/se-alice.epub \
   "https://standardebooks.org/ebooks/lewis-carroll/alices-adventures-in-wonderland/john-tenniel/downloads/lewis-carroll_alices-adventures-in-wonderland_john-tenniel.epub" \
   || echo "   SE download failed — URL may have changed; grab any epub from standardebooks.org manually."
+# SE serves an HTML page (patron-auth interstitial) to anonymous downloaders;
+# keep only a real zip.
+if [ -f fixtures/external/se-alice.epub ] \
+  && [ "$(head -c 2 fixtures/external/se-alice.epub)" != "PK" ]; then
+  echo "   SE returned HTML, not an epub (patron auth required) — discarding."
+  rm fixtures/external/se-alice.epub
+fi
 
 echo "-> Project Gutenberg #11 (epub3 with images)"
 curl -fsSL -A "$UA" -o fixtures/external/pg11-alice.epub \
