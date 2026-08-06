@@ -39,6 +39,9 @@ describe("isSafeEntryPath", () => {
     "weird..name.xhtml",
     "..leading-dots.xhtml",
     "dir/",
+    // Only whole segments are refused; a prefix or an extension is a filename.
+    "OEBPS/__proto__.xhtml",
+    "js/prototype.js",
   ])("accepts %j", (name) => {
     expect(isSafeEntryPath(name)).toBe(true);
   });
@@ -54,10 +57,12 @@ describe("isSafeEntryPath", () => {
     "C:/Windows/system32",
     "c:\\Windows\\system32",
     "ok\0.txt",
-    // Not traversal — a name that hijacks any object it is used as a key on.
+    // Not traversal — names that hijack any object they are used as a key on.
     "__proto__",
     "OEBPS/__proto__",
     "__proto__/cover.png",
+    "constructor",
+    "OEBPS/prototype",
   ])("rejects %j", (name) => {
     expect(isSafeEntryPath(name)).toBe(false);
   });

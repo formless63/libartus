@@ -73,15 +73,18 @@ const DRIVE_LETTER = /^[A-Za-z]:[\\/]/;
  * Path segments that are not filenames so much as booby traps for any code that
  * indexes entries by name into a plain object.
  *
- * `__proto__` is the whole list because it is the only one JavaScript treats
- * specially on assignment: `obj["__proto__"] = value` invokes a setter on
- * `Object.prototype` instead of creating a property, so the entry vanishes and
- * the object's prototype becomes `value` — after which anything walking the
- * object with `for…in` enumerates that value's keys as if they were entries.
- * `constructor` and `prototype` are ordinary own properties by comparison and
- * are left alone; no book needs any of the three.
+ * `__proto__` is the one JavaScript treats specially on *assignment*:
+ * `obj["__proto__"] = value` invokes a setter on `Object.prototype` instead of
+ * creating a property, so the entry vanishes and the object's prototype becomes
+ * `value` — after which anything walking the object with `for…in` enumerates
+ * that value's keys as if they were entries. `constructor` and `prototype` are
+ * only dangerous on *lookup* (`record[name]` finds an inherited function rather
+ * than the `undefined` the caller expects), which is a smaller trap but the
+ * same shape, and no book has a file by any of these names. Refusing all three
+ * costs nothing and keeps the rule statable in one line: an entry name may not
+ * be a JavaScript prototype key.
  */
-const POLLUTING_SEGMENTS = new Set(["__proto__"]);
+const POLLUTING_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
 
 /**
  * True when `name` is a safe, archive-relative path.
