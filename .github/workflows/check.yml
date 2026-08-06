@@ -22,26 +22,19 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # §10.5: pnpm audit AND osv-scanner both run in CI.
+      # §10.5: pnpm audit AND osv-scanner both run in CI. osv-scanner runs as a
+      # step here (not a separate reusable-workflow job) — the reusable workflow
+      # spawned a second job that proved flaky/cancellation-prone; the composite
+      # action does the same scan inline and fails the build on any un-triaged
+      # vuln (triage in osv-scanner.toml).
       - run: pnpm audit --audit-level high
+      - uses: google/osv-scanner-action/osv-scanner-action@9a498708959aeaef5ef730655706c5a1df1edbc2 # v2.3.8
+        with:
+          scan-args: |-
+            --config=osv-scanner.toml
+            --recursive
+            ./
       # `pnpm check` runs `pnpm test:browser`, which renders the engine in a
       # real browser (vitest browser mode + playwright).
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm check
-
-  osv-scan:
-    permissions:
-      contents: read
-      actions: read
-      # The reusable workflow declares security-events:write for its SARIF
-      # upload; a caller must grant it or the run fails at startup. Upload
-      # itself is gated on upload-sarif (false here), so the step is skipped
-      # and no GitHub Advanced Security is needed on this private repo.
-      security-events: write
-    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@9a498708959aeaef5ef730655706c5a1df1edbc2 # v2.3.8
-    with:
-      scan-args: |-
-        --config=osv-scanner.toml
-        --recursive
-        ./
-      upload-sarif: false
