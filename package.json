@@ -13,17 +13,28 @@
     "test:browser": "vitest run --config vitest.browser.config.ts --reporter=dot",
     "typecheck": "tsc -b",
     "lint": "biome check .",
+    "depcruise": "depcruise packages apps --config .dependency-cruiser.cjs",
     "licenses:check": "bash scripts/licenses-check.sh",
     "licenses:emit": "license-checker-rseidelsohn --production --json --out packages/ui/src/generated/licenses.json",
-    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:browser && pnpm licenses:check"
+    "check": "pnpm typecheck && pnpm lint && pnpm depcruise && pnpm test && pnpm test:browser && pnpm licenses:check"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.7",
     "@vitest/browser": "4.1.10",
     "@vitest/browser-playwright": "4.1.10",
+    "dependency-cruiser": "^18.1.1",
     "license-checker-rseidelsohn": "^5.0.1",
     "playwright": "^1.62.1",
     "typescript": "^7.0.2",
     "vitest": "^4.1.10"
+  },
+  "pnpm": {
+    "packageExtensions": {
+      "dependency-cruiser": {
+        "dependencies": {
+          "typescript": "5.9.3"
+        }
+      }
+    }
   }
 }
