@@ -11,11 +11,7 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { createEngine, PDF_MIME } from "../src/create-engine.js";
-import {
-  EngineError,
-  EngineNotReadyError,
-  NotImplementedError,
-} from "../src/errors.js";
+import { EngineError, EngineNotReadyError } from "../src/errors.js";
 import { PdfHost, SAFE_DOCUMENT_PARAMETERS } from "../src/pdf/index.js";
 import type { Relocation } from "../src/types.js";
 import { makePdf, makePdfFile } from "./pdf-fixture.js";
@@ -273,12 +269,6 @@ describe("state that is stored but not yet rendered", () => {
     expect(current.annotationIds).toEqual(["b"]);
     await current.close();
     expect(current.annotationIds).toEqual([]);
-  });
-
-  it("declares search as unimplemented rather than silently returning nothing", async () => {
-    const current = newHost();
-    await open(current, { pageCount: 2 });
-    expect(() => current.search("page")).toThrow(NotImplementedError);
   });
 });
 

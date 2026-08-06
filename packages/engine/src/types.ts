@@ -77,15 +77,48 @@ export interface EngineErrorEvent {
   readonly cause?: unknown;
 }
 
-/** Search hit with the surrounding text needed to render a result row. */
+/**
+ * Text either side of a search hit, for rendering a result row.
+ *
+ * Book-derived text, so it is untrusted like any other book content: render it
+ * as text (SPEC §10.1 — never as markup, in the app context or anywhere else).
+ */
+export interface SearchExcerpt {
+  readonly pre: string;
+  readonly match: string;
+  readonly post: string;
+}
+
+/**
+ * Search hit (SPEC §5.1, §13 M1 "search returns hits with locators").
+ *
+ * `locator` is the {@link Locator} union rather than a bare CFI, for the same
+ * reason {@link Relocation} carries `cfi` *or* `page`: `PdfHost` has no CFIs to
+ * give. A hit is a navigation target, so one field that `goTo` accepts as-is is
+ * all a consumer needs — `typeof result.locator === "string"` narrows it to the
+ * CFI when a caller wants to store or compare one.
+ */
 export interface SearchResult {
-  readonly cfi: string;
+  /** Range CFI for CFI-bearing formats, `{page}` for PDFs. Feeds `goTo`. */
+  readonly locator: Locator;
+  /**
+   * Spine index (EPUB/MOBI/FB2) or 0-based page index (PDF), matching
+   * `Relocation.section.current` for the same position.
+   */
   readonly sectionIndex: number;
-  readonly excerpt: {
-    readonly pre: string;
-    readonly match: string;
-    readonly post: string;
-  };
+  readonly excerpt: SearchExcerpt;
+}
+
+/**
+ * Knobs on {@link EngineHost.search}. All optional and all defaulting to the
+ * loosest match, so `search(q)` alone behaves the way a reader expects.
+ */
+export interface SearchOptions {
+  readonly matchCase?: boolean;
+  readonly matchDiacritics?: boolean;
+  readonly matchWholeWords?: boolean;
+  /** Restrict to one section/page, numbered as {@link SearchResult.sectionIndex}. */
+  readonly sectionIndex?: number;
 }
 
 /** A stored highlight/note, addressed by CFI range. */
@@ -93,6 +126,10 @@ export interface Annotation {
   readonly id: string;
   /** CFI range the annotation covers. */
   readonly cfi: string;
+  /**
+   * Highlight colour, as a CSS colour. Validated before it reaches the overlay
+   * (`highlightColor`); anything else falls back to `DEFAULT_HIGHLIGHT_COLOR`.
+   */
   readonly color?: string;
   readonly note?: string;
 }
@@ -155,7 +192,7 @@ export interface EngineHost {
   prev(): void;
   setFlow(flow: Flow): void;
   setAppearance(a: Appearance): void;
-  search(q: string): AsyncIterable<SearchResult>;
+  search(q: string, options?: SearchOptions): AsyncIterable<SearchResult>;
   addAnnotation(a: Annotation): void;
   removeAnnotation(id: string): void;
   on<K extends keyof EngineEventMap>(

@@ -18,13 +18,11 @@
 import type {
   PDFDocumentLoadingTask,
   PDFDocumentProxy,
+  PDFPageProxy,
 } from "pdfjs-dist/types/src/display/api.js";
-import {
-  EngineError,
-  EngineNotReadyError,
-  NotImplementedError,
-} from "../errors.js";
+import { EngineError, EngineNotReadyError } from "../errors.js";
 import { readSourceBytes } from "../foliate/source.js";
+import { searchRange, stringSearchOptions, toExcerpt } from "../search.js";
 import type {
   Annotation,
   Appearance,
@@ -35,6 +33,7 @@ import type {
   Flow,
   Locator,
   Relocation,
+  SearchOptions,
   SearchResult,
   TocItem,
   Unsub,
@@ -67,6 +66,26 @@ const PAGE_FRAGMENT = /^#?page=(\d+)$/i;
 /** Page numbers are 1-based everywhere in the public surface. */
 function pageHref(page: number): string {
   return `#page=${page}`;
+}
+
+/**
+ * A page's text as one string.
+ *
+ * pdf.js hands back positioned runs, not lines: a single visual line can arrive
+ * as several items and `hasEOL` is the only line-break signal. Joining runs and
+ * breaking on `hasEOL` reconstructs something a text search can work on, and
+ * keeps the whole page in one string so an excerpt has real context around the
+ * hit. Marked-content boundaries carry no text and are skipped.
+ */
+async function pageText(page: PDFPageProxy): Promise<string> {
+  const { items } = await page.getTextContent();
+  let text = "";
+  for (const item of items) {
+    if (!("str" in item)) continue;
+    text += item.str;
+    if (item.hasEOL) text += "\n";
+  }
+  return text;
 }
 
 export class PdfHost implements EngineHost {
@@ -252,12 +271,49 @@ export class PdfHost implements EngineHost {
   }
 
   /**
-   * Not implemented. pdf.js can extract page text, but `SearchResult` is
-   * addressed by CFI and a PDF has none; giving search a locator that works for
-   * both hosts is part of the search task, not this one.
+   * Full-text search over the document's extracted text (SPEC §5.1, §13 M1).
+   *
+   * A PDF has no CFIs, which is why `SearchResult.locator` is the `Locator`
+   * union: hits come back as `{page}` and feed straight into `goTo`, exactly as
+   * `Relocation` already reports PDF positions.
+   *
+   * The matcher is foliate-js's pure-string `search` (see `src/search.ts`), so
+   * case/diacritic/whole-word behaviour is identical to the EPUB side; only the
+   * text extraction differs. Each page is searched as a single joined string,
+   * which keeps a hit's excerpt in page context and sidesteps pdf.js's
+   * arbitrary splitting of a line into text items.
+   *
+   * Lazy per page: pages are fetched and released as the iterator is pulled, so
+   * searching a large PDF does not materialise the whole document's text.
    */
-  search(_query: string): AsyncIterable<SearchResult> {
-    throw new NotImplementedError("PdfHost.search", "M1-7");
+  async *search(
+    query: string,
+    options: SearchOptions = {},
+  ): AsyncIterable<SearchResult> {
+    const document = this.#requireDocument("search");
+    if (query === "") return;
+
+    const { search } = await import("foliate-js/search.js");
+    const searchOptions = stringSearchOptions(options, this.#handle?.language);
+
+    for (const index of searchRange(document.numPages, options)) {
+      const page = await document.getPage(index + 1);
+      let text: string;
+      try {
+        text = await pageText(page);
+      } finally {
+        // Page objects hold parsed operator lists; a search that walks the
+        // whole document would otherwise keep every one of them alive.
+        page.cleanup();
+      }
+      for (const { excerpt } of search([text], query, searchOptions)) {
+        yield {
+          locator: { page: index + 1 },
+          sectionIndex: index,
+          excerpt: toExcerpt(excerpt),
+        };
+      }
+    }
   }
 
   /**

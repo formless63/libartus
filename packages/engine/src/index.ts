@@ -37,6 +37,11 @@ export {
   toFoliateFile,
 } from "./foliate/source.js";
 export {
+  DEFAULT_HIGHLIGHT_COLOR,
+  highlightColor,
+  isSafeColor,
+} from "./highlight.js";
+export {
   ALGO_VERSION,
   type ImageDataLike,
   PANELIZE_DEFAULTS,

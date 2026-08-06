@@ -16,23 +16,23 @@
  * `test/sandbox.tripwire.test.ts` fails the build if any of that drifts.
  */
 
+import { Overlayer } from "foliate-js/overlayer.js";
 import {
   SectionProgress,
   type SectionProgressValue,
 } from "foliate-js/progress.js";
 import type {
+  DrawAnnotationDetail,
   FoliateBook,
   FoliateRenderer,
   FoliateTarget,
   FoliateTocItem,
   View,
 } from "foliate-js/view.js";
-import {
-  EngineError,
-  EngineNotReadyError,
-  NotImplementedError,
-} from "../errors.js";
+import { EngineError, EngineNotReadyError } from "../errors.js";
+import { highlightColor } from "../highlight.js";
 import { guardBookResources, installSandboxGuard } from "../sandbox/index.js";
+import { matcherOptions, searchRange, toExcerpt } from "../search.js";
 import type {
   Annotation,
   Appearance,
@@ -43,12 +43,13 @@ import type {
   Flow,
   Locator,
   Relocation,
+  SearchOptions,
   SearchResult,
   TocItem,
   Unsub,
 } from "../types.js";
 import type { ArchiveLimits } from "../zip/index.js";
-import { buildRelocation, resolveLocator } from "./locator.js";
+import { buildRelocation, cfiFor, resolveLocator } from "./locator.js";
 import { toFoliateFile } from "./source.js";
 
 /** foliate-js progress weighting: bytes per location / per minute of reading. */
@@ -143,7 +144,8 @@ function toTocItems(
 export class FoliateHost implements EngineHost {
   readonly #options: FoliateHostOptions;
   readonly #listeners = new Map<string, Set<(payload: unknown) => void>>();
-  readonly #annotations = new Map<string, string>();
+  /** Stored by id, in insertion order; replayed onto every new overlay. */
+  readonly #annotations = new Map<string, Annotation>();
 
   #book: FoliateBook | null = null;
   #progress: SectionProgress | null = null;
@@ -171,10 +173,29 @@ export class FoliateHost implements EngineHost {
    * only handle the host side has on rendered content — and it is the one the
    * SPEC §5.2 tripwire needs, since `document.defaultView.frameElement` walks
    * back out to the iframe element itself (same-origin, by design). It is also
-   * where the M1-7 highlight overlay will hang.
+   * where the annotation overlay's rectangles are measured from.
    */
   get contentDocument(): Document | null {
     return this.#view?.renderer.getContents()[0]?.doc ?? null;
+  }
+
+  /**
+   * The overlay `<svg>` covering the rendered section, or `null` when nothing
+   * is attached. Painted highlights are its children.
+   *
+   * It lives in the *host* document, not the book's: foliate's renderer appends
+   * it as a sibling of the content iframe and positions it over the frame, so
+   * the highlight layer is never subject to the book's CSP and no element the
+   * app creates is ever inserted into a book document. Exposed because the
+   * renderer's shadow root is closed, so this is the only handle on it.
+   */
+  get overlayElement(): SVGSVGElement | null {
+    return this.#view?.renderer.getContents()[0]?.overlayer?.element ?? null;
+  }
+
+  /** Annotation ids currently held, in insertion order. */
+  get annotationIds(): readonly string[] {
+    return [...this.#annotations.keys()];
   }
 
   /** Current flow. Survives `open()`/`close()` so user preference is sticky. */
@@ -257,10 +278,19 @@ export class FoliateHost implements EngineHost {
 
     view.addEventListener("relocate", this.#handleRelocate);
     view.addEventListener("external-link", this.#handleExternalLink);
+    // Without these two the annotation store is record-only: foliate resolves
+    // and tracks annotations itself but paints nothing unless a `draw-annotation`
+    // listener asks it to, and it re-populates a fresh overlay with search hits
+    // only — stored highlights are the host's to replay (`create-overlay`).
+    view.addEventListener("draw-annotation", this.#handleDrawAnnotation);
+    view.addEventListener("create-overlay", this.#handleCreateOverlay);
 
     await view.open(book);
     this.#applyRendererSettings();
     await view.init({ showTextStart: true });
+    // A reader that restored annotations before the renderer existed still gets
+    // them: the first section's overlay is created during init(), and anything
+    // added earlier is replayed by #handleCreateOverlay.
   }
 
   async close(): Promise<void> {
@@ -270,6 +300,8 @@ export class FoliateHost implements EngineHost {
       if (view) {
         view.removeEventListener("relocate", this.#handleRelocate);
         view.removeEventListener("external-link", this.#handleExternalLink);
+        view.removeEventListener("draw-annotation", this.#handleDrawAnnotation);
+        view.removeEventListener("create-overlay", this.#handleCreateOverlay);
         await drainAnimationFrame(view.ownerDocument.defaultView);
         view.close();
         view.remove();
@@ -357,23 +389,76 @@ export class FoliateHost implements EngineHost {
     this.#applyRendererSettings();
   }
 
-  search(_query: string): AsyncIterable<SearchResult> {
-    throw new NotImplementedError("FoliateHost.search", "M1-7");
+  /**
+   * Full-text search over the book (SPEC §5.1, §13 M1).
+   *
+   * Runs on the **book layer**, not the renderer: each section is parsed with
+   * `createDocument()` — a detached, never-rendered `DOMParser` document, with
+   * no window, no scripts and no resource loads — walked for matches, and
+   * dropped. So search works before `attach()`, works headlessly, does not
+   * disturb the reading position, and never brings book markup near the host's
+   * DOM as a string (SPEC §5.2/§10.1: `DOMParser` is neither `innerHTML` nor
+   * `eval`, and the document it produces is inert).
+   *
+   * Lazy: results are yielded section by section as the iterator is pulled, so
+   * a UI can stream hits and a caller that stops early stops the work. CFIs are
+   * built by the same {@link cfiFor} the renderer's relocations use, which is
+   * what makes `goTo(result.locator)` land on the hit. Formats with no
+   * `createDocument` (CBZ pages are images) simply yield nothing.
+   */
+  async *search(
+    query: string,
+    options: SearchOptions = {},
+  ): AsyncIterable<SearchResult> {
+    const book = this.#requireBook("search");
+    if (query === "") return;
+
+    // Deferred so a reader that never searches never parses the matcher, and so
+    // `text-walker.js`'s ambient-`document` use happens only once a DOM exists.
+    const [{ searchMatcher }, { textWalker }] = await Promise.all([
+      import("foliate-js/search.js"),
+      import("foliate-js/text-walker.js"),
+    ]);
+    const match = searchMatcher(
+      textWalker,
+      matcherOptions(options, this.#handle?.language),
+    );
+
+    for (const index of searchRange(book.sections.length, options)) {
+      const section = book.sections[index];
+      if (!section?.createDocument) continue;
+      const doc = await section.createDocument();
+      for (const { range, excerpt } of match(doc, query)) {
+        yield {
+          locator: cfiFor(book, index, range),
+          sectionIndex: index,
+          excerpt: toExcerpt(excerpt),
+        };
+      }
+    }
   }
 
+  /**
+   * Record a highlight and paint it.
+   *
+   * The record is the durable half — it outlives the section the highlight is
+   * in, and {@link #handleCreateOverlay} replays it whenever a section's overlay
+   * is (re)built, which is what keeps highlights alive across `next()`/`prev()`
+   * and reopens. The `view.addAnnotation` call is the immediate half: it draws
+   * now if the annotation's section is the one on screen, and is a no-op
+   * otherwise.
+   */
   addAnnotation(annotation: Annotation): void {
-    this.#annotations.set(annotation.id, annotation.cfi);
-    void this.#view
-      ?.addAnnotation({ value: annotation.cfi })
-      .catch((cause) => this.#emitError("addAnnotation failed", cause));
+    this.#annotations.set(annotation.id, annotation);
+    this.#drawAnnotation(annotation);
   }
 
   removeAnnotation(id: string): void {
-    const cfi = this.#annotations.get(id);
-    if (cfi === undefined) return;
+    const annotation = this.#annotations.get(id);
+    if (!annotation) return;
     this.#annotations.delete(id);
     void this.#view
-      ?.deleteAnnotation({ value: cfi })
+      ?.deleteAnnotation({ value: annotation.cfi })
       .catch((cause) => this.#emitError("removeAnnotation failed", cause));
   }
 
@@ -433,6 +518,53 @@ export class FoliateHost implements EngineHost {
         ? { page: detail.section.current + 1 }
         : {}),
     });
+  };
+
+  /**
+   * Hand a stored annotation to the renderer. `color` rides along untouched by
+   * foliate-js (it only reads `value`) and comes back on `draw-annotation`.
+   */
+  #drawAnnotation(annotation: Annotation): void {
+    void this.#view
+      ?.addAnnotation({ value: annotation.cfi, color: annotation.color })
+      .catch((cause) => this.#emitError("addAnnotation failed", cause));
+  }
+
+  /**
+   * Paint one highlight.
+   *
+   * `Overlayer.highlight` builds `<rect>`s with `createElementNS` and
+   * `setAttribute` — no markup string is ever parsed, which is the SPEC §5.2
+   * companion rule (§10.1) applied to drawing over book text. The only value
+   * that crosses from stored data into the DOM is the colour, and
+   * {@link highlightColor} has already reduced that to a literal CSS colour.
+   */
+  readonly #handleDrawAnnotation = (event: Event): void => {
+    const detail = (event as CustomEvent<DrawAnnotationDetail>).detail;
+    if (!detail) return;
+    detail.draw(Overlayer.highlight, {
+      color: highlightColor(detail.annotation.color),
+    });
+  };
+
+  /**
+   * Repopulate a freshly created overlay.
+   *
+   * foliate-js builds a new `Overlayer` on every section load and re-adds only
+   * its own search results to it, so without this a highlight would vanish the
+   * moment the reader turned past its section and never come back. Every stored
+   * annotation is offered; the ones that resolve to another section find no
+   * overlay there and are quietly skipped by foliate-js.
+   *
+   * Safe despite firing *before* the overlay is attached to the renderer:
+   * `view.addAnnotation` awaits before it looks the overlay up, and foliate-js
+   * finishes attaching synchronously — its own search-result replay relies on
+   * the same ordering.
+   */
+  readonly #handleCreateOverlay = (): void => {
+    for (const annotation of this.#annotations.values()) {
+      this.#drawAnnotation(annotation);
+    }
   };
 
   readonly #handleExternalLink = (event: Event): void => {

@@ -71,7 +71,30 @@ declare module "foliate-js/view.js" {
     getContents(): readonly {
       readonly doc: Document;
       readonly index: number;
+      /** Present once the renderer has attached an overlay to this section. */
+      readonly overlayer?: import("foliate-js/overlayer.js").Overlayer;
     }[];
+  }
+
+  /**
+   * What `addAnnotation` takes and what the `draw-annotation` event hands back.
+   * foliate-js only reads `value`; every other field is passed through
+   * untouched, which is how the host's colour reaches its draw handler.
+   */
+  export interface FoliateAnnotation {
+    readonly value: string;
+    readonly color?: string;
+  }
+
+  /** Detail of the `draw-annotation` event: paint, or leave it unpainted. */
+  export interface DrawAnnotationDetail {
+    readonly annotation: FoliateAnnotation;
+    readonly doc: Document;
+    readonly range: Range;
+    readonly draw: (
+      shape: import("foliate-js/overlayer.js").OverlayShape,
+      options?: import("foliate-js/overlayer.js").OverlayOptions,
+    ) => void;
   }
 
   /** Registered by the module itself as `<foliate-view>`. */
@@ -98,12 +121,130 @@ declare module "foliate-js/view.js" {
       target: string | number | { fraction: number },
     ): FoliateTarget | undefined;
     addAnnotation(
-      annotation: { value: string },
+      annotation: FoliateAnnotation,
       remove?: boolean,
     ): Promise<{ index: number; label: string } | undefined>;
-    deleteAnnotation(annotation: { value: string }): Promise<unknown>;
+    deleteAnnotation(annotation: FoliateAnnotation): Promise<unknown>;
     deselect(): void;
   }
+}
+
+declare module "foliate-js/overlayer.js" {
+  /** A rectangle in the content frame's viewport coordinates. */
+  export interface OverlayRect {
+    readonly left: number;
+    readonly top: number;
+    readonly right: number;
+    readonly bottom: number;
+    readonly width: number;
+    readonly height: number;
+  }
+
+  export interface OverlayOptions {
+    readonly color?: string;
+    readonly width?: number;
+    readonly padding?: number;
+    readonly radius?: number;
+    readonly writingMode?: string;
+  }
+
+  /** A draw function: rectangles in, one SVG group out. */
+  export type OverlayShape = (
+    rects: readonly OverlayRect[],
+    options?: OverlayOptions,
+  ) => SVGElement;
+
+  /**
+   * foliate-js's overlay painter. Builds SVG through `createElementNS` +
+   * `setAttribute` only — no markup strings anywhere, which is what makes it
+   * the SPEC §5.2/§10.1-safe way to draw over book text.
+   */
+  export class Overlayer {
+    constructor(doc: Document);
+    readonly element: SVGSVGElement;
+    add(
+      key: string,
+      range: Range | ((root: Node) => Range),
+      draw: OverlayShape,
+      options?: OverlayOptions,
+    ): void;
+    remove(key: string): void;
+    redraw(): void;
+    hitTest(point: { x: number; y: number }): [string, Range] | [];
+    static highlight: OverlayShape;
+    static underline: OverlayShape;
+    static strikethrough: OverlayShape;
+    static squiggly: OverlayShape;
+    static outline: OverlayShape;
+  }
+}
+
+declare module "foliate-js/text-walker.js" {
+  /**
+   * Walks the text nodes of a document (or a range) and hands them to `func` as
+   * plain strings plus a `makeRange` that maps string offsets back to a DOM
+   * `Range`. Uses the *ambient* `document` for `createTreeWalker`/`createRange`,
+   * so a DOM must be installed before it is called.
+   */
+  export const textWalker: <T>(
+    root: Document | Range,
+    func: (
+      strs: readonly string[],
+      makeRange: (
+        startIndex: number,
+        startOffset: number,
+        endIndex: number,
+        endOffset: number,
+      ) => Range,
+    ) => Generator<T>,
+  ) => Generator<T>;
+}
+
+declare module "foliate-js/search.js" {
+  import type { textWalker } from "foliate-js/text-walker.js";
+
+  export interface SearchExcerpt {
+    readonly pre: string;
+    readonly match: string;
+    readonly post: string;
+  }
+
+  /** A hit expressed as offsets into the `strs` array that was searched. */
+  export interface StringMatchRange {
+    readonly startIndex: number;
+    readonly startOffset: number;
+    readonly endIndex: number;
+    readonly endOffset: number;
+  }
+
+  export interface StringSearchOptions {
+    readonly locales?: string | readonly string[];
+    readonly granularity?: "grapheme" | "word";
+    readonly sensitivity?: "base" | "accent" | "case" | "variant";
+  }
+
+  /** Pure string search — no DOM, so both hosts can share the matcher. */
+  export function search(
+    strs: readonly string[],
+    query: string,
+    options: StringSearchOptions,
+  ): Generator<{ range: StringMatchRange; excerpt: SearchExcerpt }>;
+
+  export interface MatcherOptions {
+    readonly defaultLocale?: string;
+    readonly matchCase?: boolean;
+    readonly matchDiacritics?: boolean;
+    readonly matchWholeWords?: boolean;
+  }
+
+  /** The same search, lifted onto a document and yielding DOM ranges. */
+  export function searchMatcher(
+    walker: typeof textWalker,
+    options: MatcherOptions,
+  ): (
+    doc: Document,
+    query: string,
+  ) => Generator<{ range: Range; excerpt: SearchExcerpt }>;
 }
 
 declare module "foliate-js/epubcfi.js" {
