@@ -50,6 +50,20 @@ const parserOptions = {
   isArray: (name: string) => ARRAY_TAGS.has(name),
 };
 
+// Matches an XML DOCTYPE declaration (`<!DOCTYPE ...>`), with or without an
+// internal subset. OPDS/Atom feeds have no legitimate use for one — real
+// catalog software never emits it. fast-xml-parser v5.10.1 caps a single
+// expanded entity value at 100k chars by default but leaves the *total*
+// number of expansions (`maxTotalExpansions`) unbounded (Infinity) unless a
+// caller supplies an explicit `processEntities` config, so a DOCTYPE's
+// internal-subset `<!ENTITY>` declarations are a billion-laughs-style
+// expansion vector on otherwise-untrusted feed bodies. Rejecting any feed
+// that carries a DOCTYPE at all — rather than trying to size a "safe" bound —
+// removes the vector outright and doesn't touch decoding of standard
+// predefined/HTML/numeric entities (`&amp;`, `&#8212;`, ...), none of which
+// require a DOCTYPE.
+const DOCTYPE_PATTERN = /<!DOCTYPE\b/i;
+
 function asArray<T = XmlNode>(value: T | T[] | undefined | null): T[] {
   if (value === undefined || value === null) return [];
   return Array.isArray(value) ? value : [value];
@@ -246,6 +260,14 @@ function parseEntry(raw: XmlNode): OpdsEntry {
  * Throws `OpdsParseError` if `xml` is not well-formed XML or has no root `<feed>`.
  */
 export function parseOpdsFeed(xml: string): OpdsFeed {
+  // Reject any DOCTYPE before the string ever reaches fast-xml-parser — see
+  // DOCTYPE_PATTERN above for why.
+  if (DOCTYPE_PATTERN.test(xml)) {
+    throw new OpdsParseError(
+      "Failed to parse OPDS feed: DOCTYPE declarations are not allowed (entity-expansion risk)",
+    );
+  }
+
   // fast-xml-parser's XMLParser.parse() is best-effort and won't throw on
   // malformed input (e.g. unclosed tags) — validate well-formedness explicitly first.
   const validation = XMLValidator.validate(xml);

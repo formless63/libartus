@@ -215,4 +215,39 @@ describe("parseOpdsFeed — error handling", () => {
       parseOpdsFeed('<?xml version="1.0"?><rss><channel/></rss>'),
     ).toThrow(OpdsParseError);
   });
+
+  it("rejects a feed carrying a DOCTYPE with a billion-laughs-style entity bomb", () => {
+    // Classic exponential entity-expansion payload: each level references the
+    // previous one 10x. If this ever reached the XML parser unbounded it
+    // would blow up to gigabytes of expanded text; it must be rejected before
+    // parsing is attempted at all.
+    const bomb = `<?xml version="1.0"?>
+<!DOCTYPE feed [
+  <!ENTITY lol0 "lol">
+  <!ENTITY lol1 "&lol0;&lol0;&lol0;&lol0;&lol0;&lol0;&lol0;&lol0;&lol0;&lol0;">
+  <!ENTITY lol2 "&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;">
+  <!ENTITY lol3 "&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;">
+]>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>&lol3;</title>
+</feed>`;
+
+    expect(() => parseOpdsFeed(bomb)).toThrow(OpdsParseError);
+    expect(() => parseOpdsFeed(bomb)).toThrow(/DOCTYPE/);
+  });
+
+  it("rejects a feed with an empty/benign DOCTYPE (no legitimate use case, regardless of payload)", () => {
+    const benign = `<?xml version="1.0"?>
+<!DOCTYPE feed>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>Hello</title></feed>`;
+
+    expect(() => parseOpdsFeed(benign)).toThrow(OpdsParseError);
+  });
+
+  it("still parses normal feeds with standard predefined/numeric entities and no DOCTYPE", () => {
+    // Regression guard: the DOCTYPE rejection must not disturb ordinary
+    // entity decoding (&amp;, &#8212;, ...) in feeds that carry no DTD at all.
+    const feed = parseOpdsFeed(fixture("messy-real-world.xml"));
+    expect(feed.title).toBe('Free & Weird Books — "Bargain Bin"');
+  });
 });
