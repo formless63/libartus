@@ -22,15 +22,25 @@ import {
   type AddSourceResult,
   addSource,
 } from "./addSource.js";
+import {
+  connectSourceViaProxy,
+  disconnectSourceFromProxy,
+  isProxied,
+} from "./proxiedSource.js";
 import { isPlainHttp } from "./sourceModel.js";
 import { SOURCE_PRESETS } from "./sourcePresets.js";
+import { clearSyncServerConfig, setSyncServerConfig } from "./syncServer.js";
 import { sourceQueryKeys, useSources } from "./useSources.js";
+import {
+  syncServerQueryKeys,
+  useSyncServerConfig,
+} from "./useSyncServerConfig.js";
 
-/** A source the web client cannot authenticate yet (D1) — no secret stored. */
+/** A source that needs credentials the web client cannot hold directly (D1). */
 function sourceNeedsCredentials(source: Source): boolean {
-  // Native servers + any non-Gutenberg preset id require the M5 proxy. A plain
-  // OPDS row is browsable; we cannot know here if it was 401-gated, so we treat
-  // stored OPDS rows as browsable and let browse surface an auth error.
+  // Native servers + any non-Gutenberg preset id require the sync-server proxy.
+  // A plain OPDS row is browsable; we cannot know here if it was 401-gated, so
+  // we treat stored OPDS rows as browsable and let browse surface an auth error.
   if (source.kind === "kavita" || source.kind === "komga") return true;
   return source.id === "standard-ebooks";
 }
@@ -47,11 +57,49 @@ export function SourcesScreen({ db, onBack, onBrowse }: SourcesScreenProps) {
   const sourcesQuery = useSources(db);
   const sources = sourcesQuery.data ?? [];
 
+  const syncQuery = useSyncServerConfig(db);
+  const syncConfig = syncQuery.data;
+
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
   const [allowHttp, setAllowHttp] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  const [syncUrl, setSyncUrl] = useState("");
+  const [syncToken, setSyncToken] = useState("");
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+
+  async function handleSaveSync(event: React.FormEvent) {
+    event.preventDefault();
+    try {
+      await setSyncServerConfig(db, { url: syncUrl, token: syncToken });
+      setSyncToken("");
+      setSyncMessage("Sync server connected. Its device token is stored.");
+      await queryClient.invalidateQueries({
+        queryKey: syncServerQueryKeys.all,
+      });
+    } catch (cause) {
+      setSyncMessage(
+        cause instanceof Error ? cause.message : "Could not save sync server.",
+      );
+    }
+  }
+
+  async function handleClearSync() {
+    await clearSyncServerConfig(db);
+    setSyncMessage("Sync server disconnected.");
+    await queryClient.invalidateQueries({ queryKey: syncServerQueryKeys.all });
+  }
+
+  async function handleConnectViaProxy(source: Source) {
+    if (isProxied(source)) {
+      await disconnectSourceFromProxy(source.id, { db });
+    } else {
+      await connectSourceViaProxy(source.id, { db });
+    }
+    await queryClient.invalidateQueries({ queryKey: sourceQueryKeys.all });
+  }
 
   async function runAdd(input: AddSourceInput) {
     setBusy(true);
@@ -109,6 +157,68 @@ export function SourcesScreen({ db, onBack, onBrowse }: SourcesScreenProps) {
       </header>
 
       <div className="min-h-0 flex-1 overflow-auto p-4">
+        <section aria-labelledby="sync-h" className="mb-6 max-w-xl">
+          <h2 id="sync-h" className="mb-2 font-semibold">
+            Sync server
+          </h2>
+          <p className="mb-2 text-sm text-[var(--ep-muted)]">
+            Connect a sync server to browse authenticated sources through its
+            proxy. The web client stores only this device token — never a book
+            server’s password or API key, which live server-side.
+          </p>
+          {syncConfig ? (
+            <div className="flex flex-wrap items-center gap-3 rounded border border-[var(--ep-border)] p-3">
+              <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs text-emerald-900">
+                connected
+              </span>
+              <span className="text-sm">{syncConfig.url}</span>
+              <button
+                type="button"
+                onClick={handleClearSync}
+                className="ml-auto rounded border border-[var(--ep-border)] px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-[var(--ep-accent)]"
+              >
+                Disconnect
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSaveSync} className="flex flex-col gap-3">
+              <label className="flex flex-col gap-1 text-sm">
+                Sync server URL
+                <input
+                  type="url"
+                  value={syncUrl}
+                  onChange={(e) => setSyncUrl(e.target.value)}
+                  placeholder="https://sync.example"
+                  required
+                  className="rounded border border-[var(--ep-border)] px-2 py-1 focus-visible:outline-2 focus-visible:outline-[var(--ep-accent)]"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                Device token
+                <input
+                  type="password"
+                  value={syncToken}
+                  onChange={(e) => setSyncToken(e.target.value)}
+                  placeholder="pnpm --filter @libartus/server mint-token"
+                  required
+                  className="rounded border border-[var(--ep-border)] px-2 py-1 focus-visible:outline-2 focus-visible:outline-[var(--ep-accent)]"
+                />
+              </label>
+              <button
+                type="submit"
+                className="self-start rounded border border-[var(--ep-border)] px-4 py-2 text-sm focus-visible:outline-2 focus-visible:outline-[var(--ep-accent)]"
+              >
+                Connect
+              </button>
+            </form>
+          )}
+          {syncMessage && (
+            <p role="status" className="mt-2 text-sm">
+              {syncMessage}
+            </p>
+          )}
+        </section>
+
         <section aria-labelledby="presets-h" className="mb-6">
           <h2 id="presets-h" className="mb-2 font-semibold">
             Quick add
@@ -203,6 +313,11 @@ export function SourcesScreen({ db, onBack, onBrowse }: SourcesScreenProps) {
             <ul className="flex flex-col gap-2">
               {sources.map((source) => {
                 const needsCreds = sourceNeedsCredentials(source);
+                const proxied = isProxied(source);
+                // A source needing creds is browsable only once it is proxied
+                // and a sync server is connected.
+                const browseDisabled = needsCreds && !proxied;
+                const canConnect = needsCreds && Boolean(syncConfig);
                 return (
                   <li
                     key={source.id}
@@ -217,23 +332,44 @@ export function SourcesScreen({ db, onBack, onBrowse }: SourcesScreenProps) {
                         plain HTTP
                       </span>
                     )}
-                    {needsCreds && (
+                    {proxied && (
+                      <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs text-emerald-900">
+                        via sync proxy
+                      </span>
+                    )}
+                    {needsCreds && !proxied && (
                       <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">
-                        needs credentials — available when the sync-server proxy
-                        lands (M5)
+                        needs credentials — connect it via the sync server
                       </span>
                     )}
                     <span className="text-xs text-[var(--ep-muted)]">
                       {source.baseUrl}
                     </span>
                     <span className="ml-auto flex gap-2">
+                      {needsCreds && (
+                        <button
+                          type="button"
+                          disabled={!proxied && !canConnect}
+                          onClick={() => handleConnectViaProxy(source)}
+                          title={
+                            !proxied && !canConnect
+                              ? "Connect a sync server first"
+                              : undefined
+                          }
+                          className="rounded border border-[var(--ep-border)] px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-[var(--ep-accent)] disabled:opacity-50"
+                        >
+                          {proxied
+                            ? "Disconnect proxy"
+                            : "Connect via sync server"}
+                        </button>
+                      )}
                       <button
                         type="button"
-                        disabled={needsCreds}
+                        disabled={browseDisabled}
                         onClick={() => onBrowse(source)}
                         title={
-                          needsCreds
-                            ? "Authenticated browse is available with the M5 proxy"
+                          browseDisabled
+                            ? "Connect this source via the sync server to browse it"
                             : undefined
                         }
                         className="rounded border border-[var(--ep-border)] px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-[var(--ep-accent)] disabled:opacity-50"

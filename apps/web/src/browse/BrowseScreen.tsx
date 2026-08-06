@@ -47,6 +47,13 @@ export interface BrowseScreenProps {
   readonly onBack: () => void;
   /** Open a just-downloaded book in the reader. */
   readonly onReadBook: (bookId: string) => void;
+  /**
+   * HTTP client for this source's traffic. Defaults to the direct/dev client;
+   * a proxied source (M5-5) passes a `createProxyHttpClient` instance so its
+   * authenticated feed is fetched through the sync server (§7.3), the web client
+   * still holding no book credential (§10.2).
+   */
+  readonly http?: HttpClient;
 }
 
 /** A cover cache instance, or undefined where Cache Storage is unavailable. */
@@ -66,8 +73,9 @@ export function BrowseScreen({
   source,
   onBack,
   onReadBook,
+  http: httpProp,
 }: BrowseScreenProps) {
-  const http = webHttpClient();
+  const http = httpProp ?? webHttpClient();
   const store = webFileStore();
   const coverCache = useCoverCache();
   const queryClient = useQueryClient();

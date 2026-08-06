@@ -1,5 +1,6 @@
 import type {
   Annotation,
+  BookSource,
   EngineHost,
   Locator,
   PanelHost,
@@ -31,8 +32,16 @@ import {
 import { SearchPanel } from "./SearchPanel";
 
 export interface ReaderScreenProps {
-  readonly file: File;
+  /**
+   * What to open: a downloaded {@link File} or a streamed comic
+   * {@link BookSource} (a connectors `PageProvider`, SPEC §6.4). The engine host
+   * routes a page provider to its streamed-page path and a file to the whole-
+   * file path; this screen is identical for both.
+   */
+  readonly book: BookSource;
   readonly mime: string;
+  /** Display title for the reader chrome (file name, or a streamed comic's title). */
+  readonly title: string;
   readonly onClose: () => void;
 }
 
@@ -50,7 +59,12 @@ const NAV_LOCK_MS = 150;
  * only ever calls the `EngineHost` interface — never foliate-js or pdf.js
  * directly (SPEC §5.1).
  */
-export function ReaderScreen({ file, mime, onClose }: ReaderScreenProps) {
+export function ReaderScreen({
+  book,
+  mime,
+  title,
+  onClose,
+}: ReaderScreenProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<EngineHost | null>(null);
   // Comic-only PanelHost view of the engine (SPEC §8), null for EPUB/PDF.
@@ -70,10 +84,10 @@ export function ReaderScreen({ file, mime, onClose }: ReaderScreenProps) {
   const prefersDark = usePrefersDark();
   const prefersReducedMotion = usePrefersReducedMotion();
 
-  // Open the book once per (file, mime) pair.
+  // Open the book once per (book, mime) pair.
   useEffect(() => {
     const container = containerRef.current;
-    dispatch({ type: "open-requested", fileName: file.name });
+    dispatch({ type: "open-requested", fileName: title });
 
     const engine = createEngine(mime, container ? { container } : {});
     engineRef.current = engine;
@@ -106,7 +120,7 @@ export function ReaderScreen({ file, mime, onClose }: ReaderScreenProps) {
     });
 
     engine
-      .open(file)
+      .open(book)
       .then((handle) => {
         if (cancelled) return;
         dispatch({ type: "opened", handle });
@@ -134,7 +148,7 @@ export function ReaderScreen({ file, mime, onClose }: ReaderScreenProps) {
       engineRef.current = null;
       void engine.close();
     };
-  }, [file, mime]);
+  }, [book, mime, title]);
 
   // Flow toggle → EngineHost.setFlow.
   useEffect(() => {
@@ -304,7 +318,7 @@ export function ReaderScreen({ file, mime, onClose }: ReaderScreenProps) {
         >
           ← Library
         </button>
-        <span className="flex-1 truncate font-medium">{file.name}</span>
+        <span className="flex-1 truncate font-medium">{title}</span>
 
         {state.status === "ready" && (
           <>
