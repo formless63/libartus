@@ -45,6 +45,13 @@ declare module "foliate-js/view.js" {
   export interface FoliateBook {
     readonly metadata?: FoliateMetadata;
     readonly sections: readonly FoliateSection[];
+    /**
+     * The `DOMParser` epub.js/mobi.js reuse for `createDocument()`. Not part of
+     * foliate's API surface as such, but it is the seam the host-side DTD guard
+     * wraps (`sandbox/resources.ts`); absent on formats that build one per
+     * parse.
+     */
+    parser?: DOMParser;
     readonly toc?: readonly FoliateTocItem[] | null;
     readonly rendition?: { readonly layout?: string };
     readonly dir?: string | null;

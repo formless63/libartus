@@ -7,12 +7,15 @@ import { unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import {
   compressibleBytes,
+  dataDescriptorZip,
+  renameEntry,
   underReportingZip,
 } from "../../test/hostile-zip.js";
 import { openArchive, repackArchive, scanArchive } from "./archive.js";
 import {
   ArchiveBudget,
   ArchiveError,
+  assertSafeEntryPath,
   isSafeEntryPath,
   RATIO_FLOOR_BYTES,
 } from "./guards.js";
@@ -51,8 +54,21 @@ describe("isSafeEntryPath", () => {
     "C:/Windows/system32",
     "c:\\Windows\\system32",
     "ok\0.txt",
+    // Not traversal — a name that hijacks any object it is used as a key on.
+    "__proto__",
+    "OEBPS/__proto__",
+    "__proto__/cover.png",
   ])("rejects %j", (name) => {
     expect(isSafeEntryPath(name)).toBe(false);
+  });
+
+  it("distinguishes a polluting name from a traversal attempt", () => {
+    expect(() => assertSafeEntryPath("OEBPS/__proto__")).toThrowError(
+      expect.objectContaining({ code: "unsafe-name" }),
+    );
+    expect(() => assertSafeEntryPath("../escape.txt")).toThrowError(
+      expect.objectContaining({ code: "zip-slip" }),
+    );
   });
 });
 
@@ -87,14 +103,13 @@ describe("ArchiveBudget", () => {
     );
   });
 
-  it("does not fire the ratio bound below the floor, or without a size", () => {
+  it("does not fire the ratio bound below the floor", () => {
     const budget = new ArchiveBudget({ maxCompressionRatio: 2 });
 
-    // Small enough not to be a bomb whatever its ratio.
+    // Small enough not to be a bomb whatever its ratio — including one whose
+    // stored size is unknown.
     budget.checkRatio("tiny.css", 1, RATIO_FLOOR_BYTES);
-    // Streamed archives report no compressed size; nothing to judge against.
-    budget.checkRatio("unknown.txt", undefined, RATIO_FLOOR_BYTES * 100);
-    budget.checkRatio("zero.txt", 0, RATIO_FLOOR_BYTES * 100);
+    budget.checkRatio("unknown.css", undefined, RATIO_FLOOR_BYTES);
     // And a plausible ratio passes at any size.
     budget.checkRatio("prose.xhtml", RATIO_FLOOR_BYTES, RATIO_FLOOR_BYTES * 2);
 
@@ -102,6 +117,21 @@ describe("ArchiveBudget", () => {
       budget.checkRatio("bomb.txt", 1024, RATIO_FLOOR_BYTES + 1),
     ).toThrowError(expect.objectContaining({ code: "ratio-cap" }));
   });
+
+  it.each([undefined, 0, -1, Number.NaN])(
+    "refuses a big entry whose stored size reads %j",
+    (compressed) => {
+      // The bound cannot be switched off by declining to declare a size: which
+      // entries have one is the archive's choice, so "unknown" fails closed.
+      expect(() =>
+        new ArchiveBudget().checkRatio(
+          "dd.bin",
+          compressed,
+          RATIO_FLOOR_BYTES * 2,
+        ),
+      ).toThrowError(expect.objectContaining({ code: "ratio-cap" }));
+    },
+  );
 
   it("defaults to the SPEC §10.1 limits", () => {
     expect(new ArchiveBudget().limits).toEqual({
@@ -130,6 +160,25 @@ describe("openArchive / scanArchive", () => {
     );
     expect(() => scanArchive(bytes)).toThrowError(
       expect.objectContaining({ code: "zip-slip" }),
+    );
+  });
+
+  it("refuses a prototype-polluting entry name at the door", () => {
+    const bytes = renameEntry(
+      zipSync(
+        { "ok.txt": encoder.encode("fine"), pl4ceh0ld: new Uint8Array(1000) },
+        { level: 0 },
+      ),
+      // Same byte length as the name it stands in for.
+      "pl4ceh0ld",
+      "__proto__",
+    );
+
+    expect(() => openArchive(bytes)).toThrowError(
+      expect.objectContaining({ code: "unsafe-name" }),
+    );
+    expect(() => scanArchive(bytes)).toThrowError(
+      expect.objectContaining({ code: "unsafe-name" }),
     );
   });
 
@@ -255,5 +304,74 @@ describe("repackArchive", () => {
     expect(back.names).toEqual(original.names);
     expect(back.readText("dir/b.txt")).toBe("beta");
     expect(back.totalBytes).toBe(original.totalBytes);
+  });
+
+  /**
+   * The regression the M1-8 re-audit found in the repack itself: a zip is built
+   * from an object keyed by entry name, and one name is not a name.
+   */
+  it("refuses an entry that would pollute the record's prototype", () => {
+    const payload = new Uint8Array(1000);
+    const files = new Map<string, Uint8Array>([
+      ["ok.txt", encoder.encode("fine")],
+      ["__proto__", payload],
+    ]);
+    const archive = {
+      entries: [...files].map(([name, data]) => ({
+        name,
+        size: data.length,
+      })),
+      names: [...files.keys()],
+      totalBytes: 1004,
+      read: (name: string) => files.get(name),
+      readText: () => undefined,
+    };
+
+    expect(() => repackArchive(archive)).toThrowError(
+      expect.objectContaining({ code: "unsafe-name" }),
+    );
+
+    // What that refusal is worth: the same names through a plain object make
+    // `zipSync` walk the payload's byte indices as if they were entries.
+    const hijacked: Record<string, Uint8Array> = {};
+    for (const [name, data] of files) hijacked[name] = data;
+    let amplified = 0;
+    unzipSync(zipSync(hijacked, { level: 0 }), {
+      filter: () => {
+        amplified += 1;
+        return false;
+      },
+    });
+    expect(amplified).toBe(1001);
+  });
+});
+
+/**
+ * An entry written with a data descriptor declares its sizes *after* its data,
+ * so a streaming reader has no stored size at the moment it needs one — and the
+ * ratio guard used to take that as "nothing to judge", which let an archive
+ * disable the guard by choosing how it was written.
+ */
+describe("openArchive — entries written with a data descriptor", () => {
+  it("reads an honest one, recovering the size from the central directory", () => {
+    const bytes = dataDescriptorZip(
+      "a.txt",
+      encoder.encode("alpha".repeat(50)),
+    );
+    const archive = openArchive(bytes);
+
+    expect(archive.names).toEqual(["a.txt"]);
+    expect(archive.readText("a.txt")).toBe("alpha".repeat(50));
+  });
+
+  it("still trips the ratio bound on a bomb", () => {
+    const bytes = dataDescriptorZip(
+      "bomb.bin",
+      compressibleBytes(8 * 1_048_576),
+    );
+
+    expect(() => openArchive(bytes)).toThrowError(
+      expect.objectContaining({ code: "ratio-cap" }),
+    );
   });
 });

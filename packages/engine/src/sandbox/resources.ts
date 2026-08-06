@@ -14,8 +14,10 @@
 import type { FoliateBook } from "foliate-js/view.js";
 import { EngineError } from "../errors.js";
 import {
+  assertNoInternalSubset,
   type ContentPolicyOptions,
   contentSecurityPolicy,
+  guardedContentType,
   injectContentSecurityPolicy,
 } from "./policy.js";
 
@@ -49,7 +51,13 @@ export async function toGuardedContentUrl(
       `failed to read content blob: ${response.status} ${response.statusText}`,
     );
   }
-  const mediaType = response.headers.get("content-type") ?? DEFAULT_MEDIA_TYPE;
+  // One type, used for both halves on purpose: the document is verified as the
+  // type it is then published as, charset included. The verification proved the
+  // policy is in the *string*; only a declared encoding makes the bytes the
+  // iframe parses agree with it (see {@link guardedContentType}).
+  const mediaType = guardedContentType(
+    response.headers.get("content-type") ?? DEFAULT_MEDIA_TYPE,
+  );
   const guarded = injectContentSecurityPolicy(
     await response.text(),
     mediaType,
@@ -59,8 +67,49 @@ export async function toGuardedContentUrl(
 }
 
 /**
+ * Guard the `DOMParser` foliate-js keeps for host-side section parses.
+ *
+ * `section.createDocument()` — what full-text search walks, and what
+ * `getTOCFragment`/footnotes use — parses book XHTML in the **host** context,
+ * inside foliate, on a string this package never sees. Wrapping the book's own
+ * parser is the only seam that reaches it, and what it adds is the check
+ * {@link injectContentSecurityPolicy} applies on the render path: no internal
+ * DTD subset, so a spine item cannot spend the host's memory on entity
+ * expansion (SPEC §10.1; the same exposure the connectors package closed for
+ * OPDS feeds).
+ *
+ * Best-effort by construction: EPUB and MOBI expose a reusable parser, FB2
+ * constructs one per parse and stays uncovered, and the container/OPF/nav
+ * parses happen inside `makeBook()` before any of this is installed. The render
+ * path is the guarantee; this narrows the host-side gap around it.
+ *
+ * @returns a disposer, or `null` when the book has no parser to wrap.
+ */
+function guardBookParser(book: FoliateBook): (() => void) | null {
+  const parser = book.parser;
+  const parse = parser?.parseFromString;
+  if (!parser || typeof parse !== "function") return null;
+
+  const wasOwn = Object.hasOwn(parser, "parseFromString");
+  parser.parseFromString = function guardedParse(
+    this: DOMParser,
+    source: string,
+    type: DOMParserSupportedType,
+  ): Document {
+    assertNoInternalSubset(source);
+    return parse.call(this, source, type);
+  };
+
+  return () => {
+    if (wasOwn) parser.parseFromString = parse;
+    else delete (parser as Partial<DOMParser>).parseFromString;
+  };
+}
+
+/**
  * Wrap every section's `load()`/`unload()` on `book` so renderers can only ever
- * receive policy-carrying `blob:` documents.
+ * receive policy-carrying `blob:` documents, and its XML parser so host-side
+ * section parses get the same DTD guard ({@link guardBookParser}).
  *
  * Applied at `open()` rather than `attach()`: nothing should be able to reach a
  * raw section URL, including code paths that mount a renderer of their own.
@@ -74,6 +123,9 @@ export function guardBookResources(
 ): () => void {
   const policy = contentSecurityPolicy(options);
   const restore: (() => void)[] = [];
+
+  const releaseParser = guardBookParser(book);
+  if (releaseParser) restore.push(releaseParser);
 
   for (const section of book.sections) {
     const load = section.load;

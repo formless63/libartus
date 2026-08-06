@@ -20,6 +20,7 @@
 
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import type { FoliateBook } from "foliate-js/view.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EngineError } from "../src/errors.js";
 import { FoliateHost } from "../src/foliate/foliate-host.js";
@@ -27,6 +28,7 @@ import {
   CONTENT_SANDBOX,
   contentSecurityPolicy,
   findUnsandboxedIframes,
+  guardBookResources,
   hardenIframe,
   injectContentSecurityPolicy,
   installSandboxGuard,
@@ -477,6 +479,125 @@ describe("SPEC §5.2 — CSP injection against hostile markup", () => {
     }
   });
 
+  /**
+   * The injection is verified against a string; the iframe parses bytes. A
+   * document that names its own encoding decides how those bytes are read, and
+   * `utf-16` turns our ASCII `<meta>` into CJK-looking noise — the policy passes
+   * verification and is then decoded away. The blob's own charset is the fix,
+   * and it lives one layer up in `toGuardedContentUrl`; what belongs here is
+   * that the string layer refuses to be the thing relied on.
+   */
+  it("does not let a document redeclare the encoding of the guarded bytes", async () => {
+    const source = URL.createObjectURL(
+      new Blob(
+        [
+          "<html><head>" +
+            '<meta charset="utf-16le"/>' +
+            "<title>t</title></head><body><p>[1.1]</p></body></html>",
+        ],
+        // No charset, exactly as foliate publishes its sections.
+        { type: "application/xhtml+xml" },
+      ),
+    );
+
+    const guarded = await toGuardedContentUrl(source, LOCAL_ONLY_CSP);
+    const republished = await fetch(guarded);
+
+    // The transport charset outranks anything the document says about itself
+    // (HTML's encoding sniff: BOM, then transport, then a prescan for <meta>).
+    expect(republished.headers.get("content-type")).toBe(
+      "application/xhtml+xml;charset=utf-8",
+    );
+    // And it is not a lie: Blob encoded the string as UTF-8.
+    const bytes = new Uint8Array(await republished.arrayBuffer());
+    expect(new TextDecoder("utf-8").decode(bytes)).toContain(EXPECTED_CSP);
+
+    URL.revokeObjectURL(source);
+    URL.revokeObjectURL(guarded);
+  });
+
+  /**
+   * SPEC §10.1 asymmetry the re-audit flagged: OPDS feeds reject a DOCTYPE
+   * outright (M1-8 F11) while book XHTML — which this package hands to a
+   * host-side `DOMParser` and then to the iframe — accepted any DTD at all.
+   */
+  it("refuses a doctype with an internal subset, and only that", () => {
+    const billionLaughs =
+      '<?xml version="1.0"?>' +
+      "<!DOCTYPE html [" +
+      '<!ENTITY a "aaaaaaaaaa">' +
+      '<!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">' +
+      "]>" +
+      '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head>' +
+      "<body><p>&b;</p></body></html>";
+
+    expect(() =>
+      injectContentSecurityPolicy(
+        billionLaughs,
+        "application/xhtml+xml",
+        LOCAL_ONLY_CSP,
+      ),
+    ).toThrowError(/internal DTD subset/);
+
+    // The doctypes real books carry are untouched: XHTML5 and EPUB 2's public
+    // identifier both declare no entities.
+    expectGuarded(
+      "<!DOCTYPE html>" +
+        '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title>' +
+        "</head><body><p>[1.1]</p></body></html>",
+      "application/xhtml+xml",
+    );
+    expectGuarded(
+      '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" ' +
+        '"http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">' +
+        '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title>' +
+        "</head><body><p>[1.1]</p></body></html>",
+      "application/xhtml+xml",
+    );
+  });
+
+  it("is not fooled by a doctype written inside a comment", () => {
+    expectGuarded(
+      '<!-- <!DOCTYPE html [<!ENTITY a "x">]> -->' +
+        '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title>' +
+        "</head><body><p>[1.1]</p></body></html>",
+      "application/xhtml+xml",
+    );
+  });
+
+  /**
+   * The render path is not the only place book XHTML meets a parser: foliate's
+   * `section.createDocument()` (search, TOC fragments, footnotes) parses it in
+   * the host context, on a string this package never handles. Wrapping the
+   * book's own parser is the only seam that reaches it.
+   */
+  it("guards the parser foliate uses for host-side section parses", () => {
+    const parser = new dom.window.DOMParser();
+    const book = { sections: [], parser } as unknown as FoliateBook;
+    const hostile =
+      '<!DOCTYPE html [<!ENTITY a "aaaaaaaaaa">]>' +
+      '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>&a;</p></body></html>';
+    const benign =
+      '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>[1.1]</p></body></html>';
+
+    const release = guardBookResources(book);
+    try {
+      expect(() =>
+        parser.parseFromString(hostile, "application/xhtml+xml"),
+      ).toThrowError(/internal DTD subset/);
+      expect(
+        parser
+          .parseFromString(benign, "application/xhtml+xml")
+          .querySelector("p")?.textContent,
+      ).toBe("[1.1]");
+    } finally {
+      release();
+    }
+
+    // Restored on close, prototype method and all.
+    expect(Object.hasOwn(parser, "parseFromString")).toBe(false);
+  });
+
   it("refuses the whole section, not just the injection", async () => {
     const hostile = URL.createObjectURL(
       new Blob(
@@ -541,6 +662,32 @@ describe("SPEC §5.2 — wired into FoliateHost", () => {
       expect(text).not.toContain(FOLIATE_DEFAULT_SANDBOX);
     }
     await host.close();
+  });
+
+  /**
+   * The parser guard wraps a field foliate-js is not obliged to expose, so it
+   * would degrade to a silent no-op if epub.js stopped keeping one. That is the
+   * kind of drift this file exists to fail the build on: assert the seam is
+   * really there on a real book, and really guarded while the book is open.
+   */
+  it("open() guards the parser a real EPUB parses its sections with", async () => {
+    const host = new FoliateHost({ mime: EPUB_MIME });
+    await host.open(await fixtureBytes(MINIMAL_EPUB));
+    const parser = host.book?.parser;
+
+    expect(typeof parser?.parseFromString).toBe("function");
+    expect(() =>
+      parser?.parseFromString(
+        '<!DOCTYPE html [<!ENTITY a "aaaaaaaaaa">]>' +
+          '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>&a;</p></body>' +
+          "</html>",
+        "application/xhtml+xml",
+      ),
+    ).toThrowError(EngineError);
+
+    await host.close();
+    // And handed back intact, so a closed host leaves nothing patched.
+    expect(Object.hasOwn(parser as object, "parseFromString")).toBe(false);
   });
 
   it("open() puts the policy on CBZ pages too", async () => {

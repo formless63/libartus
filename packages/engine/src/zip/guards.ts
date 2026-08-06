@@ -10,6 +10,7 @@
 /** Why an archive was rejected. */
 export type ArchiveErrorCode =
   | "zip-slip"
+  | "unsafe-name"
   | "entry-cap"
   | "size-cap"
   | "ratio-cap"
@@ -69,28 +70,55 @@ export const DEFAULT_ARCHIVE_LIMITS: ArchiveLimits = {
 const DRIVE_LETTER = /^[A-Za-z]:[\\/]/;
 
 /**
+ * Path segments that are not filenames so much as booby traps for any code that
+ * indexes entries by name into a plain object.
+ *
+ * `__proto__` is the whole list because it is the only one JavaScript treats
+ * specially on assignment: `obj["__proto__"] = value` invokes a setter on
+ * `Object.prototype` instead of creating a property, so the entry vanishes and
+ * the object's prototype becomes `value` — after which anything walking the
+ * object with `for…in` enumerates that value's keys as if they were entries.
+ * `constructor` and `prototype` are ordinary own properties by comparison and
+ * are left alone; no book needs any of the three.
+ */
+const POLLUTING_SEGMENTS = new Set(["__proto__"]);
+
+/**
  * True when `name` is a safe, archive-relative path.
  *
  * Rejects: empty names, NUL bytes, absolute POSIX paths, UNC/Windows absolute
- * paths, and any `..` segment (separators normalised so `..\` is caught too).
- * A trailing `/` (directory entry) is allowed.
+ * paths, any `..` segment (separators normalised so `..\` is caught too), and
+ * any {@link POLLUTING_SEGMENTS} segment. A trailing `/` (directory entry) is
+ * allowed.
  */
 export function isSafeEntryPath(name: string): boolean {
-  if (name.length === 0) return false;
-  if (name.includes("\0")) return false;
-  if (name.startsWith("/") || name.startsWith("\\")) return false;
-  if (DRIVE_LETTER.test(name)) return false;
-  for (const segment of name.split(/[/\\]/)) {
-    if (segment === "..") return false;
-  }
-  return true;
+  return entryPathFault(name) === null;
 }
 
-/** {@link isSafeEntryPath} as an assertion. Throws `ArchiveError("zip-slip")`. */
+/** The reason `name` is unsafe, or `null` if it is fine. */
+function entryPathFault(name: string): ArchiveErrorCode | null {
+  if (name.length === 0) return "zip-slip";
+  if (name.includes("\0")) return "zip-slip";
+  if (name.startsWith("/") || name.startsWith("\\")) return "zip-slip";
+  if (DRIVE_LETTER.test(name)) return "zip-slip";
+  for (const segment of name.split(/[/\\]/)) {
+    if (segment === "..") return "zip-slip";
+    if (POLLUTING_SEGMENTS.has(segment)) return "unsafe-name";
+  }
+  return null;
+}
+
+/**
+ * {@link isSafeEntryPath} as an assertion.
+ *
+ * @throws {ArchiveError} `zip-slip` for traversal and absolute paths,
+ * `unsafe-name` for a prototype-polluting segment.
+ */
 export function assertSafeEntryPath(name: string): void {
-  if (!isSafeEntryPath(name)) {
+  const fault = entryPathFault(name);
+  if (fault !== null) {
     throw new ArchiveError(
-      "zip-slip",
+      fault,
       `unsafe archive entry path: ${JSON.stringify(name)}`,
     );
   }
@@ -150,11 +178,20 @@ export class ArchiveBudget {
   /**
    * Refuse an entry whose inflated size dwarfs the bytes it was stored in.
    *
-   * `compressed` comes from the archive and is attacker-controlled, but lying
-   * about it only ever makes the ratio look *worse* — under-reporting the
-   * stored size is what a bomb wants to do to the *uncompressed* field, and
-   * that field is not consulted here. `inflated` must be a real, counted
-   * length, not a declared one.
+   * `compressed` comes from the archive and is attacker-controlled: inflating
+   * that number shrinks the ratio and can buy a bomb past this bound. It cannot
+   * buy it past the byte cap, though, which is charged on counted output and is
+   * the guarantee — this check is the cheap shape test that fires first.
+   * `inflated` must likewise be a real, counted length, never a declared one.
+   *
+   * A `compressed` that is missing or nonsensical is **not** a pass. Local
+   * headers omit the stored size whenever an entry was written with a data
+   * descriptor (general-purpose bit 3), which is a thing any streaming writer
+   * does and therefore a thing an attacker can choose to do — so treating
+   * "unknown" as "fine" would let a bomb switch this guard off from the
+   * outside. Callers that can recover the size elsewhere (the central directory
+   * carries it even then) should do so before calling; past that, an entry
+   * whose expansion cannot be bounded is refused.
    *
    * @throws {ArchiveError} `ratio-cap`.
    */
@@ -163,8 +200,18 @@ export class ArchiveBudget {
     compressed: number | undefined,
     inflated: number,
   ): void {
-    if (compressed === undefined || compressed <= 0) return;
     if (inflated <= RATIO_FLOOR_BYTES) return;
+    if (
+      compressed === undefined ||
+      !Number.isFinite(compressed) ||
+      compressed <= 0
+    ) {
+      throw new ArchiveError(
+        "ratio-cap",
+        `archive entry ${JSON.stringify(name)} declares no stored size, so ` +
+          `its ${inflated}-byte expansion cannot be bounded`,
+      );
+    }
     const ratio = inflated / compressed;
     if (ratio > this.limits.maxCompressionRatio) {
       throw new ArchiveError(

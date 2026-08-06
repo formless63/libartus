@@ -255,6 +255,86 @@ function baseMediaType(mediaType: string): string {
 }
 
 /**
+ * The `Content-Type` a guarded document must be republished under.
+ *
+ * The charset is not decoration. {@link injectContentSecurityPolicy} verifies
+ * the policy against a *string*, but the iframe parses *bytes*, and the encoding
+ * the parser picks is decided in this order: BOM, then transport metadata, then
+ * a prescan of the document for `<meta charset>` / an XML `encoding=`. Without a
+ * charset on the blob, step three hands the choice back to the book: a document
+ * declaring `utf-16` makes the browser re-decode our ASCII `<meta>` into
+ * half-width nonsense — the policy verifies, then evaporates. Pinning `utf-8`
+ * fills the transport slot, which outranks anything in the document, and it is
+ * simply true: `Blob` encodes the string it is given as UTF-8.
+ *
+ * Any charset the source declared is dropped rather than carried over, for the
+ * same reason — it describes bytes we no longer have.
+ */
+export function guardedContentType(mediaType: string): string {
+  const base = baseMediaType(mediaType);
+  return `${base === "" ? "application/xhtml+xml" : base};charset=utf-8`;
+}
+
+/**
+ * True when a `<!DOCTYPE …>` starting at `from` opens an internal subset.
+ *
+ * Quote-aware so a `[` inside a public/system identifier is not mistaken for
+ * one.
+ */
+function opensInternalSubset(source: string, from: number): boolean {
+  let quote: string | null = null;
+  for (let i = from; i < source.length; i++) {
+    const char = source[i];
+    if (quote !== null) {
+      if (char === quote) quote = null;
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+      continue;
+    }
+    if (char === "[") return true;
+    if (char === ">") return false;
+  }
+  return false;
+}
+
+const DOCTYPE_PREFIX = "<!doctype";
+
+/**
+ * Refuse a content document whose doctype carries an internal DTD subset.
+ *
+ * `<!ENTITY` declarations live in that subset and nowhere else, and they are how
+ * a few hundred bytes of markup become gigabytes of expansion (billion laughs).
+ * Both parsers that see this string are exposed: the host-side `DOMParser` that
+ * verifies the injection, and the iframe that renders it. The connectors package
+ * rejects DOCTYPEs outright in OPDS feeds (§10.1, M1-8 F11), which it can afford
+ * to — Atom has no legitimate doctype. Book XHTML does: `<!DOCTYPE html>` is
+ * ubiquitous and EPUB 2 content still carries the XHTML 1.1 public identifier.
+ * So the subset, not the doctype, is what is refused here.
+ *
+ * @throws {EngineError} when a doctype opens an internal subset.
+ */
+export function assertNoInternalSubset(source: string): void {
+  for (const token of scanMarkup(source)) {
+    // A doctype may only precede the root element; once one starts, stop.
+    if (token.kind === "element") return;
+    const isDoctype = source
+      .slice(token.start, token.start + DOCTYPE_PREFIX.length)
+      .toLowerCase()
+      .startsWith(DOCTYPE_PREFIX);
+    if (!isDoctype) continue;
+    if (opensInternalSubset(source, token.start + DOCTYPE_PREFIX.length)) {
+      throw new EngineError(
+        "SPEC §10.1: content document declares an internal DTD subset " +
+          "(entity-expansion vector); refusing to load this section",
+      );
+    }
+    return;
+  }
+}
+
+/**
  * Prove that the document a parser builds from `guarded` really does carry the
  * policy as the **first element child of `<head>`**.
  *
@@ -330,15 +410,17 @@ function assertPolicyIsFirstHeadChild(
  * string that goes to the iframe is the one this function returns, and the
  * parse only decides whether it may be returned at all.
  *
- * @throws {EngineError} when the policy cannot be proven to land as the first
- * child of `<head>` — including XML documents with no `<head>` at all (SVG
- * spine items). Fail-closed: the section is refused, never rendered unguarded.
+ * @throws {EngineError} when the document declares an internal DTD subset, or
+ * when the policy cannot be proven to land as the first child of `<head>` —
+ * including XML documents with no `<head>` at all (SVG spine items).
+ * Fail-closed: the section is refused, never rendered unguarded.
  */
 export function injectContentSecurityPolicy(
   source: string,
   mediaType: string,
   policy: string,
 ): string {
+  assertNoInternalSubset(source);
   const meta = metaTag(policy);
   const type = baseMediaType(mediaType);
   const anchor = locateHead(source);

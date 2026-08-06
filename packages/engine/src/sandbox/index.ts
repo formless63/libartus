@@ -7,9 +7,11 @@ export {
   isSandboxGuarded,
 } from "./iframe-guard.js";
 export {
+  assertNoInternalSubset,
   CONTENT_SANDBOX,
   type ContentPolicyOptions,
   contentSecurityPolicy,
+  guardedContentType,
   injectContentSecurityPolicy,
   isContentSandbox,
   LOCAL_ONLY_CSP,

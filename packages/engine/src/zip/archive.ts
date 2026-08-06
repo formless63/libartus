@@ -31,6 +31,15 @@ export interface ArchiveEntry {
   readonly size: number;
 }
 
+/**
+ * {@link ArchiveEntry} plus the stored size the central directory declares,
+ * which the streaming pass needs and cannot always see for itself.
+ */
+interface DeclaredEntry extends ArchiveEntry {
+  /** Compressed size from the central directory, or `undefined` if absent. */
+  readonly compressedSize: number | undefined;
+}
+
 /** A validated, fully-read archive. */
 export interface Archive {
   /** File entries in archive order; directory entries are dropped. */
@@ -76,6 +85,7 @@ function concat(chunks: readonly Uint8Array[], length: number): Uint8Array {
 function inflateGuarded(
   bytes: Uint8Array,
   budget: ArchiveBudget,
+  declaredCompressed: ReadonlyMap<string, number>,
 ): Map<string, Uint8Array> {
   const files = new Map<string, Uint8Array>();
   const unzip = new Unzip();
@@ -106,7 +116,17 @@ function inflateGuarded(
         length += chunk.length;
       }
       if (final) {
-        budget.checkRatio(file.name, file.size, length);
+        // `file.size` is the *local* header's compressed size, which an entry
+        // written with a data descriptor (general-purpose bit 3) leaves blank —
+        // fflate then reports it as `undefined` and the ratio guard would sit
+        // out exactly the archives most likely to have been machine-generated
+        // for the occasion. The central directory always carries the real
+        // figure, so fall back to what `scanArchive` already read there.
+        budget.checkRatio(
+          file.name,
+          file.size ?? declaredCompressed.get(file.name),
+          length,
+        );
         files.set(file.name, concat(chunks, length));
       }
     };
@@ -137,17 +157,28 @@ function inflateGuarded(
  * counts the bytes that really come out, and refuses the archive if they exceed
  * the caps the declared sizes claimed to satisfy.
  *
- * @throws {ArchiveError} `zip-slip` for traversal/absolute paths, `entry-cap`
- * past the entry limit, `size-cap` past the decompressed-byte limit,
- * `ratio-cap` for an entry that inflates implausibly far, and `malformed` for
- * anything unreadable — including a central-directory entry with no body.
+ * @throws {ArchiveError} `zip-slip` for traversal/absolute paths,
+ * `unsafe-name` for a prototype-polluting entry name, `entry-cap` past the
+ * entry limit, `size-cap` past the decompressed-byte limit, `ratio-cap` for an
+ * entry that inflates implausibly far, and `malformed` for anything unreadable
+ * — including a central-directory entry with no body.
  */
 export function openArchive(
   bytes: Uint8Array,
   limits: Partial<ArchiveLimits> = {},
 ): Archive {
-  const declared = scanArchive(bytes, limits);
-  const inflated = inflateGuarded(bytes, new ArchiveBudget(limits));
+  const declared = scanDeclaredEntries(bytes, limits);
+  const declaredCompressed = new Map<string, number>();
+  for (const entry of declared) {
+    if (entry.compressedSize !== undefined) {
+      declaredCompressed.set(entry.name, entry.compressedSize);
+    }
+  }
+  const inflated = inflateGuarded(
+    bytes,
+    new ArchiveBudget(limits),
+    declaredCompressed,
+  );
 
   // The central directory is authoritative: it is what a zip reader resolves
   // names against, so an entry listed there and absent from the body is an
@@ -196,8 +227,19 @@ export function scanArchive(
   bytes: Uint8Array,
   limits: Partial<ArchiveLimits> = {},
 ): readonly ArchiveEntry[] {
+  return scanDeclaredEntries(bytes, limits).map(({ name, size }) => ({
+    name,
+    size,
+  }));
+}
+
+/** {@link scanArchive}, keeping the declared compressed size for the caller. */
+function scanDeclaredEntries(
+  bytes: Uint8Array,
+  limits: Partial<ArchiveLimits>,
+): readonly DeclaredEntry[] {
   const budget = new ArchiveBudget(limits);
-  const entries: ArchiveEntry[] = [];
+  const entries: DeclaredEntry[] = [];
   try {
     unzipSync(bytes, {
       filter: (file) => {
@@ -205,7 +247,12 @@ export function scanArchive(
         if (!isDirectoryEntry(file.name)) {
           budget.countEntry();
           budget.addBytes(file.originalSize);
-          entries.push({ name: file.name, size: file.originalSize });
+          entries.push({
+            name: file.name,
+            size: file.originalSize,
+            // fflate names the central directory's compressed size `size`.
+            compressedSize: file.size,
+          });
         }
         return false; // never inflate: this is a metadata-only pass
       },
@@ -233,10 +280,32 @@ export function scanArchive(
  * Entry order follows {@link Archive.entries} (integer-like names aside, which
  * JS object key ordering hoists); nothing downstream depends on it — foliate's
  * comic-book reader sorts, and its EPUB reader resolves by name.
+ *
+ * @throws {ArchiveError} `unsafe-name` for an entry name that cannot safely key
+ * an object (see {@link assertSafeEntryPath}).
  */
 export function repackArchive(archive: Archive): Uint8Array<ArrayBuffer> {
-  const record: Record<string, Uint8Array> = {};
+  // Two guards, because a zip is built here out of attacker-chosen *keys*.
+  //
+  // On a plain `{}`, `record["__proto__"] = data` creates no property at all —
+  // it runs Object.prototype's setter, dropping the real entry and making the
+  // record's prototype that entry's Uint8Array. `zipSync` flattens its input
+  // with `for…in`, which walks the prototype chain, so every *byte index* of
+  // that array becomes a zip entry: a 1 KB entry yields 1001 of them, and a
+  // ~500 KB one — small enough to pass every §10.1 cap — yields ~10^8, i.e. an
+  // out-of-memory long before foliate sees the book, defeating the entry cap on
+  // the output side.
+  //
+  // A null-prototype record removes the setter, but not the problem: `zipSync`
+  // flattens into a plain object of its own, so the same key lands on *its*
+  // prototype one layer down (fflate 0.8.3 then throws a TypeError). Hence the
+  // name check as well — a book has no use for such a name, and
+  // `assertSafeEntryPath` refuses it at the door in `openArchive` too. This
+  // repeats it because `repackArchive` is exported and may be handed an
+  // `Archive` that did not come from there.
+  const record = Object.create(null) as Record<string, Uint8Array>;
   for (const entry of archive.entries) {
+    assertSafeEntryPath(entry.name);
     const data = archive.read(entry.name);
     if (data) record[entry.name] = data;
   }

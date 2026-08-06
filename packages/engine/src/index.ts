@@ -59,11 +59,13 @@ export {
   SAFE_DOCUMENT_PARAMETERS,
 } from "./pdf/index.js";
 export {
+  assertNoInternalSubset,
   CONTENT_SANDBOX,
   type ContentPolicyOptions,
   contentSecurityPolicy,
   findUnsandboxedIframes,
   guardBookResources,
+  guardedContentType,
   hardenIframe,
   injectContentSecurityPolicy,
   installSandboxGuard,
