@@ -29,6 +29,8 @@ function acquisitionsOf(entry: OpdsEntry): Acquisition[] {
       link.pseCount !== undefined ? "stream-pages" : "download";
     const acq: Acquisition = { type, mime: link.type ?? "", url: link.href };
     if (link.pseCount !== undefined) acq.pseCount = link.pseCount;
+    // pse:lastRead (v1.2) — carry it through so a PageProvider can resume (§6.4).
+    if (link.pseLastRead !== undefined) acq.pseLastRead = link.pseLastRead;
     return acq;
   });
 }

@@ -27,6 +27,25 @@ export {
 } from "./detect.js";
 // Kavita native connector (SPEC §6.5).
 export * from "./kavita/index.js";
+// Komga native connector (SPEC §6.6). DTO aliases are Komga-prefixed at this
+// barrel so they don't collide with Kavita's identically-named DTOs (both
+// servers have a `LibraryDto`/`SeriesDto`/`BookDto`); the connector, auth, and
+// error types keep their names.
+export {
+  type BookDto as KomgaBookDto,
+  type KomgaApiComponents,
+  type KomgaApiPaths,
+  type KomgaAuth,
+  KomgaConnector,
+  KomgaError,
+  type LibraryDto as KomgaLibraryDto,
+  type PageBookDto as KomgaPageBookDto,
+  type PageDto as KomgaPageDto,
+  type PageSeriesDto as KomgaPageSeriesDto,
+  type ReadProgressDto as KomgaReadProgressDto,
+  type ReadProgressUpdateDto as KomgaReadProgressUpdateDto,
+  type SeriesDto as KomgaSeriesDto,
+} from "./komga/index.js";
 // Common model (SPEC §6.1) — the shape every connector maps onto.
 export type {
   Acquisition,
@@ -49,3 +68,13 @@ export {
 } from "./opds2/types.js";
 // Presets (SPEC §6.7 Gutenberg, §6.8 Standard Ebooks).
 export * from "./presets/index.js";
+// OPDS-PSE page streaming + the shared PageProvider abstraction (SPEC §6.4).
+export {
+  fillPageTemplate,
+  PageFetchError,
+  type PageProvider,
+  type PageProviderOptions,
+  PSE_PAGE_TOKEN,
+  pageProviderFromAcquisition,
+  pageProviderFromTemplate,
+} from "./pse.js";

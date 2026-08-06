@@ -34,6 +34,11 @@ export interface Acquisition {
   url: string;
   /** Page count for a `stream-pages` acquisition (OPDS-PSE `pse:count`), when known. */
   pseCount?: number;
+  /**
+   * Last page the server reports as read (OPDS-PSE `pse:lastRead`, v1.2), when
+   * advertised. 0-based, matching the `{pageNumber}` template (§6.4).
+   */
+  pseLastRead?: number;
 }
 
 /** A publication (book/comic) in the common model (SPEC §6.1). */

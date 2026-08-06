@@ -3,6 +3,6 @@
   "root": false,
   "extends": "//",
   "files": {
-    "includes": ["**", "!src/kavita/generated"]
+    "includes": ["**", "!src/kavita/generated", "!src/komga/generated"]
   }
 }

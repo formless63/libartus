@@ -1,0 +1,85 @@
+{
+  "content": [
+    {
+      "id": "0R7KAH0THKPJV",
+      "libraryId": "0R7KAH0K5KTG7",
+      "name": "Synthetic Panels",
+      "url": "/data/comics/Synthetic Panels",
+      "created": "2026-08-06T17:13:42Z",
+      "lastModified": "2026-08-06T17:13:42Z",
+      "fileLastModified": "2026-08-06T14:55:11Z",
+      "booksCount": 1,
+      "booksReadCount": 0,
+      "booksUnreadCount": 1,
+      "booksInProgressCount": 0,
+      "metadata": {
+        "status": "ONGOING",
+        "statusLock": false,
+        "title": "Synthetic Panels",
+        "titleLock": false,
+        "titleSort": "Synthetic Panels",
+        "titleSortLock": false,
+        "summary": "",
+        "summaryLock": false,
+        "readingDirection": "",
+        "readingDirectionLock": false,
+        "publisher": "",
+        "publisherLock": false,
+        "ageRating": null,
+        "ageRatingLock": false,
+        "language": "",
+        "languageLock": false,
+        "genres": [],
+        "genresLock": false,
+        "tags": [],
+        "tagsLock": false,
+        "totalBookCount": null,
+        "totalBookCountLock": false,
+        "sharingLabels": [],
+        "sharingLabelsLock": false,
+        "links": [],
+        "linksLock": false,
+        "alternateTitles": [],
+        "alternateTitlesLock": false,
+        "created": "2026-08-06T17:13:42Z",
+        "lastModified": "2026-08-06T17:13:44Z"
+      },
+      "booksMetadata": {
+        "authors": [],
+        "tags": [],
+        "releaseDate": null,
+        "summary": "",
+        "summaryNumber": "",
+        "created": "2026-08-06T17:13:42Z",
+        "lastModified": "2026-08-06T17:13:44Z"
+      },
+      "deleted": false,
+      "oneshot": false
+    }
+  ],
+  "pageable": {
+    "pageNumber": 0,
+    "pageSize": 50,
+    "sort": {
+      "empty": true,
+      "sorted": false,
+      "unsorted": true
+    },
+    "offset": 0,
+    "paged": true,
+    "unpaged": false
+  },
+  "totalElements": 1,
+  "totalPages": 1,
+  "last": true,
+  "size": 50,
+  "number": 0,
+  "sort": {
+    "empty": true,
+    "sorted": false,
+    "unsorted": true
+  },
+  "numberOfElements": 1,
+  "first": true,
+  "empty": false
+}

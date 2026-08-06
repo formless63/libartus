@@ -1,0 +1,56 @@
+[
+  {
+    "number": 1,
+    "fileName": "p1.png",
+    "mediaType": "image/png",
+    "width": 1600,
+    "height": 2400,
+    "sizeBytes": 28003,
+    "size": "27.3 KiB"
+  },
+  {
+    "number": 2,
+    "fileName": "p2.png",
+    "mediaType": "image/png",
+    "width": 1600,
+    "height": 2400,
+    "sizeBytes": 43348,
+    "size": "42.3 KiB"
+  },
+  {
+    "number": 3,
+    "fileName": "p3.png",
+    "mediaType": "image/png",
+    "width": 1600,
+    "height": 2400,
+    "sizeBytes": 37412,
+    "size": "36.5 KiB"
+  },
+  {
+    "number": 4,
+    "fileName": "p4.png",
+    "mediaType": "image/png",
+    "width": 1600,
+    "height": 2400,
+    "sizeBytes": 34134,
+    "size": "33.3 KiB"
+  },
+  {
+    "number": 5,
+    "fileName": "p5.png",
+    "mediaType": "image/png",
+    "width": 1600,
+    "height": 2400,
+    "sizeBytes": 50654,
+    "size": "49.5 KiB"
+  },
+  {
+    "number": 6,
+    "fileName": "p6.png",
+    "mediaType": "image/png",
+    "width": 1600,
+    "height": 2400,
+    "sizeBytes": 40749,
+    "size": "39.8 KiB"
+  }
+]

@@ -115,6 +115,37 @@ The harness is **skipped by default** (`describe.skipIf(!KAVITA_LIVE)`), so
 used to log in and read the apiKey if `KAVITA_API_KEY` is unset). Credentials
 are injected via env and never persisted (SPEC §10.2).
 
+## Provision Komga for the live integration test
+
+A fresh Komga is unclaimed (no admin) and has no library, so the live connector
+harness (`packages/connectors/test/komga/adapter.live.test.ts`) can't run against
+it out of the box. `provision-komga.sh` does the whole first-run over the API —
+claim the admin, add the Comics library at `/data/comics`, wait for the scan,
+mint an `X-API-Key`, and print `KOMGA_API_KEY=<key>` on its last line. It is
+idempotent (re-run safe: skips an existing claim/library).
+
+```bash
+# from repo root — containers must be up, and the library seeded
+docker compose -f docker/dev-servers/compose.yml up -d
+# Komga has no Docker healthcheck — wait for the actuator to report UP:
+until curl -sf http://localhost:25600/actuator/health | grep -q '"UP"'; do sleep 2; done
+
+# provision (claim admin, add + scan library, mint key); grab the printed key
+export $(bash docker/dev-servers/provision-komga.sh | tail -1)   # KOMGA_API_KEY=…
+
+# run the live harness (skipped unless KOMGA_LIVE=1 AND server reachable)
+KOMGA_LIVE=1 pnpm test          # or: KOMGA_LIVE=1 KOMGA_API_KEY=<key> pnpm test
+```
+
+The harness is **skipped by default** (`describe.skipIf(!KOMGA_LIVE)`), so
+`pnpm check` / CI stay green without Docker. Env knobs (all optional):
+`KOMGA_URL` (default `http://localhost:25600`), `KOMGA_API_KEY` (X-API-Key),
+`KOMGA_EMAIL` / `KOMGA_PASSWORD` (default `dev@libartus.local` / `Libartus!23`,
+used for HTTP Basic if `KOMGA_API_KEY` is unset). Komga's OpenAPI document is
+served at `/v3/api-docs` — `pnpm gen:komga` regenerates
+`packages/connectors/src/komga/generated/komga-api.ts` from it. Credentials are
+injected via env and never persisted (SPEC §10.2).
+
 ## Verified
 
 Booted with `docker compose up -d` against `jvmilazz0/kavita:latest` and
@@ -144,3 +175,26 @@ series "synthetic-panels"). All 5 live assertions passed:
 
 Stack was then `docker compose down`, leaving `./library` and `./data` in
 place for future integration tests.
+
+**M4-1 — live Komga adapter (against the running `gotson/komga:latest`
+container):** OpenAPI pulled from `http://localhost:25600/v3/api-docs`
+(OpenAPI 3.1.0, ~170 KB) and generated to
+`packages/connectors/src/komga/generated/komga-api.ts` via `pnpm gen:komga`.
+Provisioned via `provision-komga.sh` (admin `dev@libartus.local`, Comics
+library at `/data/comics` → 1 series "Synthetic Panels", 1 book, 6 pages).
+Both auth modes verified: HTTP Basic (`-u email:password`) and `X-API-Key`
+(minted at `POST /api/v2/users/me/api-keys`) authenticate browse and page
+streaming. All 5 live assertions passed:
+
+- browse: `GET /api/v1/libraries` (1), `GET /api/v1/series` (paged, 1),
+  `GET /api/v1/series/{id}/books` (paged, 1) → real IDs.
+- cover: `GET /api/v1/series/{id}/thumbnail` → 200, PNG magic (`89 50`),
+  header-authed (Komga images take no query-param key, unlike Kavita).
+- download: `GET /api/v1/books/{id}/file` → 200, `PK` (ZIP) magic.
+- page streaming: 0-based `PageProvider.fetchPage(0)` → native 1-based
+  `GET /api/v1/books/{id}/pages/1` → 200, 28 003-byte PNG.
+- **two-way page-accurate progress:** `PATCH /api/v1/books/{id}/read-progress
+  {page:1}` → book DTO `readProgress.page:1`; updated to `{page:2}` → read
+  back `2`. Both asserted against the live server, not fixtures.
+
+Fixtures (`test/fixtures/komga/*.json`) were recorded from this same run.
