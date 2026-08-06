@@ -120,4 +120,12 @@ export default defineConfig({
     appContentSecurityPolicy(),
     crossOriginIsolation(),
   ],
+  // sqlocal build requirements (M2-2 findings, SPEC §7.2): its OPFS driver runs
+  // sqlite-wasm inside a Web Worker that is an ES module, so workers must be
+  // bundled as ESM — the classic-worker default breaks its `import`s. And
+  // sqlocal / @sqlite.org/sqlite-wasm ship the `.wasm` alongside pre-bundled ESM
+  // that esbuild's dep-optimizer mangles; excluding them keeps Vite serving the
+  // package's own module graph (and its wasm) untouched.
+  worker: { format: "es" },
+  optimizeDeps: { exclude: ["sqlocal", "@sqlite.org/sqlite-wasm"] },
 });

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { OpenFileButton } from "./library/OpenFileButton";
+import { LibraryScreen } from "./library/LibraryScreen";
 import { ReaderScreen } from "./reader/ReaderScreen";
 
 interface OpenBook {
@@ -8,9 +8,10 @@ interface OpenBook {
 }
 
 /**
- * Entry component. Routing is a conditional render (no router dependency —
- * the app is two screens at this size; revisit if a third screen needs deep
- * links).
+ * Entry component. Routing is a conditional render (no router dependency — the
+ * app is two screens at this size; revisit if a third screen needs deep links).
+ * The library is home (M2-8); opening a file swaps in the reader, and closing
+ * it returns here. Data/query/DB providers are mounted above this in `main.tsx`.
  */
 export function App() {
   const [book, setBook] = useState<OpenBook | null>(null);
@@ -25,10 +26,5 @@ export function App() {
     );
   }
 
-  return (
-    <main className="flex flex-col items-start gap-4 p-8">
-      <h1 className="text-2xl font-semibold">Endpaper</h1>
-      <OpenFileButton onOpen={(file, mime) => setBook({ file, mime })} />
-    </main>
-  );
+  return <LibraryScreen onOpenFile={(file, mime) => setBook({ file, mime })} />;
 }
