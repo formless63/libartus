@@ -9,7 +9,7 @@ UA="endpaper-dev-fixtures/1.0"
 
 echo "-> Standard Ebooks: Alice's Adventures in Wonderland (advanced epub)"
 curl -fsSL -A "$UA" -o fixtures/external/se-alice.epub \
-  "https://standardebooks.org/ebooks/lewis-carroll/alices-adventures-in-wonderland/downloads/lewis-carroll_alices-adventures-in-wonderland.epub" \
+  "https://standardebooks.org/ebooks/lewis-carroll/alices-adventures-in-wonderland/john-tenniel/downloads/lewis-carroll_alices-adventures-in-wonderland_john-tenniel.epub" \
   || echo "   SE download failed — URL may have changed; grab any epub from standardebooks.org manually."
 
 echo "-> Project Gutenberg #11 (epub3 with images)"
