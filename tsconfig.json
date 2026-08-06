@@ -1,0 +1,12 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/engine" },
+    { "path": "packages/connectors" },
+    { "path": "packages/data" },
+    { "path": "packages/ui" },
+    { "path": "apps/web" },
+    { "path": "apps/mobile" },
+    { "path": "apps/server" }
+  ]
+}
