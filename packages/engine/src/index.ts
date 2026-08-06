@@ -53,6 +53,21 @@ export {
   type PdfHostOptions,
   SAFE_DOCUMENT_PARAMETERS,
 } from "./pdf/index.js";
+export {
+  CONTENT_SANDBOX,
+  type ContentPolicyOptions,
+  contentSecurityPolicy,
+  findUnsandboxedIframes,
+  guardBookResources,
+  hardenIframe,
+  injectContentSecurityPolicy,
+  installSandboxGuard,
+  isContentSandbox,
+  isSandboxGuarded,
+  LOCAL_ONLY_CSP,
+  REMOTE_ALLOWED_CSP,
+  toGuardedContentUrl,
+} from "./sandbox/index.js";
 export type * from "./types.js";
 export {
   type Archive,

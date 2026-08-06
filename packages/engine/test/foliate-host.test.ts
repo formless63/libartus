@@ -305,9 +305,10 @@ describe("FoliateHost event subscription (SPEC §5.1)", () => {
 });
 
 /*
- * Gap (recorded for M1-2): foliate-js's paginator sets
- * `sandbox="allow-same-origin allow-scripts"` on its content iframe and needs a
- * real layout engine, so `FoliateHost.attach()` — and therefore renderer-emitted
- * relocate events, `next`/`prev`, and search/annotation overlays — cannot be
- * asserted under jsdom. Verifying those needs a browser runner.
+ * Gap: foliate-js's renderer needs a real layout engine, so `FoliateHost.attach()`
+ * — and therefore renderer-emitted relocate events, `next`/`prev`, and
+ * search/annotation overlays — cannot be asserted under jsdom. Verifying those
+ * needs a browser runner. The SPEC §5.2 half of that gap is closed as far as it
+ * can be headlessly: see `sandbox.tripwire.test.ts`, which pins the sandbox
+ * attribute and the injected CSP at the layer that configures them.
  */

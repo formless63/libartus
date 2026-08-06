@@ -8,11 +8,12 @@
  *  - a **render layer** (`attach`) that mounts foliate-js's `<foliate-view>`
  *    and needs a real layout engine.
  *
- * Of the SPEC §5.2 invariants, only the archive guards are enforced here:
- * every zip is validated before foliate-js's vendored unzipper sees it. The
- * sandboxed-iframe half — and with it remote-resource blocking — is M1-2; see
- * the note on {@link FoliateHost.attach}, which is not yet safe to ship behind
- * a reader UI.
+ * All four SPEC §5.2 invariants are enforced here: archives are validated
+ * before foliate-js's vendored unzipper sees them (`open`), section documents
+ * are re-published as policy-carrying `blob:` URLs (`open`, via
+ * {@link guardBookResources}), and the content iframe is pinned to
+ * `sandbox="allow-same-origin"` (`attach`, via {@link installSandboxGuard}).
+ * `test/sandbox.tripwire.test.ts` fails the build if any of that drifts.
  */
 
 import {
@@ -31,6 +32,7 @@ import {
   EngineNotReadyError,
   NotImplementedError,
 } from "../errors.js";
+import { guardBookResources, installSandboxGuard } from "../sandbox/index.js";
 import type {
   Annotation,
   Appearance,
@@ -65,9 +67,9 @@ export interface FoliateHostOptions {
   /** Element the renderer mounts into. Omit for headless/metadata-only use. */
   readonly container?: HTMLElement;
   /**
-   * Per-book opt-in for remote resource loading (SPEC §10.1). Declared so the
-   * flag has one home, but **not enforced yet** — blocking remote loads needs
-   * the CSP/sandbox wrapper from M1-2. Until then, treat it as unset.
+   * Per-book opt-in for remote resource loading (SPEC §5.2, §10.1). Off by
+   * default; when set, the injected CSP relaxes `img`/`media`/`font` to
+   * `https:` and nothing else.
    */
   readonly allowRemoteResources?: boolean;
   /** Override the SPEC §10.1 zip-bomb caps (tests only; defaults are normative). */
@@ -117,6 +119,8 @@ export class FoliateHost implements EngineHost {
   #flow: Flow = "paginated";
   #appearance: Appearance = {};
   #handle: BookHandle | null = null;
+  #releaseResourceGuard: (() => void) | null = null;
+  #releaseSandboxGuard: (() => void) | null = null;
 
   constructor(options: FoliateHostOptions) {
     this.#options = options;
@@ -144,6 +148,13 @@ export class FoliateHost implements EngineHost {
     );
     const { makeBook } = await loadFoliateView();
     const book = await makeBook(file);
+
+    // SPEC §5.2: no renderer may see a section URL that has not been proven
+    // blob:-delivered and given a CSP. Installed before the book is reachable.
+    this.#releaseResourceGuard?.();
+    this.#releaseResourceGuard = guardBookResources(book, {
+      allowRemoteResources: this.#options.allowRemoteResources,
+    });
 
     this.#book = book;
     this.#progress = new SectionProgress(
@@ -173,15 +184,26 @@ export class FoliateHost implements EngineHost {
   /**
    * Mount foliate-js's renderer into `container` and render the book.
    *
-   * SPEC §5.2 gap: foliate-js's paginator sets
-   * `sandbox="allow-same-origin allow-scripts"` on its content iframe because
-   * it walks the content document to compute CFIs and ranges. Satisfying "never
-   * allow-same-origin" therefore requires running this whole renderer inside an
-   * outer sandboxed frame that talks to the app over postMessage. That wrapper
-   * is M1-2; do not ship a reader UI on this method until it exists.
+   * The sandbox guard is installed **synchronously, before anything else can
+   * run** (SPEC §5.2): foliate's renderer creates its content iframe inside a
+   * closed shadow root and navigates it in the same task, and an iframe's
+   * sandboxing flags are snapshotted when navigation starts — so ownership of
+   * `document.createElement` has to predate the first `await` here.
+   * {@link close} releases it.
    */
   async attach(container: HTMLElement): Promise<void> {
     const book = this.#requireBook("attach");
+    this.#releaseSandboxGuard?.();
+    // foliate's renderer builds its iframe with the *module-global* document,
+    // which is only usually the container's — guard both.
+    const documents = new Set<Document>([container.ownerDocument]);
+    const ambient: Document | undefined = globalThis.document;
+    if (ambient) documents.add(ambient);
+    const releases = [...documents].map(installSandboxGuard);
+    this.#releaseSandboxGuard = () => {
+      for (const release of releases) release();
+    };
+
     await loadFoliateView();
     const view = container.ownerDocument.createElement("foliate-view") as View;
     container.append(view);
@@ -197,13 +219,23 @@ export class FoliateHost implements EngineHost {
 
   async close(): Promise<void> {
     const view = this.#view;
-    if (view) {
-      view.removeEventListener("relocate", this.#handleRelocate);
-      view.removeEventListener("external-link", this.#handleExternalLink);
-      view.close();
-      view.remove();
-    }
     this.#view = null;
+    try {
+      if (view) {
+        view.removeEventListener("relocate", this.#handleRelocate);
+        view.removeEventListener("external-link", this.#handleExternalLink);
+        view.close();
+        view.remove();
+      }
+    } catch (cause) {
+      // A renderer that failed to mount must not strand the sandbox guard on
+      // the host document; report and carry on tearing down.
+      this.#emitError("close: renderer teardown failed", cause);
+    }
+    this.#releaseSandboxGuard?.();
+    this.#releaseSandboxGuard = null;
+    this.#releaseResourceGuard?.();
+    this.#releaseResourceGuard = null;
     this.#book?.destroy?.();
     this.#book = null;
     this.#progress = null;

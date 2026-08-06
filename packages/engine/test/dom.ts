@@ -8,7 +8,7 @@
  * and nothing that requires real pagination.
  */
 
-import { JSDOM } from "jsdom";
+import { JSDOM, VirtualConsole } from "jsdom";
 
 /** jsdom globals foliate-js touches. Node's own Blob/File/URL are left alone. */
 const GLOBAL_KEYS = [
@@ -18,6 +18,8 @@ const GLOBAL_KEYS = [
   "XMLSerializer",
   "Node",
   "NodeFilter",
+  // epub.js walks XML processing instructions when rewriting section hrefs.
+  "ProcessingInstruction",
   "NodeList",
   "Range",
   "Element",
@@ -43,6 +45,12 @@ export interface DomHandle {
 export function installDom(): DomHandle {
   const dom = new JSDOM("<!doctype html><html><body></body></html>", {
     url: "https://endpaper.test/",
+    // Custom elements that fail to upgrade under jsdom (foliate's renderer)
+    // are an expected condition here and are asserted on directly; forwarding
+    // their stack traces to stderr just makes a green run look broken.
+    virtualConsole: new VirtualConsole().forwardTo(console, {
+      jsdomErrors: "none",
+    }),
   });
   const previous = new Map<string, PropertyDescriptor | undefined>();
   const target = globalThis as unknown as Record<string, unknown>;
@@ -64,6 +72,10 @@ export function installDom(): DomHandle {
       disconnect(): void {}
     },
   );
+  // `matchMedia` is deliberately *not* stubbed: foliate's paginator evaluates
+  // it in a field initialiser, so leaving it absent makes the custom-element
+  // upgrade fail fast. Stub it and `attach()` instead hangs forever waiting for
+  // an iframe load event jsdom will never fire.
 
   return {
     dom,
