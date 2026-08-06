@@ -22,10 +22,10 @@ import type {
   DetectCredentials,
   DetectionResult,
   HttpClient,
-} from "@endpaper/connectors";
-import { detectSource } from "@endpaper/connectors";
-import type { Database, NewSource } from "@endpaper/data";
-import { upsertSource } from "@endpaper/data";
+} from "@libartus/connectors";
+import { detectSource } from "@libartus/connectors";
+import type { Database, NewSource } from "@libartus/data";
+import { upsertSource } from "@libartus/data";
 import {
   isPlainHttp,
   needsCredentials,

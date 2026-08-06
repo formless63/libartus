@@ -1,15 +1,15 @@
-import type { Acquisition, Entry, HttpClient } from "@endpaper/connectors";
-import type { Database } from "@endpaper/data";
+import type { Acquisition, Entry, HttpClient } from "@libartus/connectors";
+import type { Database } from "@libartus/data";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryFileStore } from "../storage/fileStore";
 
 // Mock the data repositories so this tests the orchestration (OPFS write, row
-// shapes, queue lifecycle), not drizzle SQL — the DB is covered in @endpaper/data.
+// shapes, queue lifecycle), not drizzle SQL — the DB is covered in @libartus/data.
 const enqueueDownload = vi.fn();
 const updateDownload = vi.fn();
 const upsertBook = vi.fn();
 const upsertFile = vi.fn();
-vi.mock("@endpaper/data", () => ({
+vi.mock("@libartus/data", () => ({
   enqueueDownload: (...a: unknown[]) => enqueueDownload(...a),
   updateDownload: (...a: unknown[]) => updateDownload(...a),
   upsertBook: (...a: unknown[]) => upsertBook(...a),

@@ -9,7 +9,7 @@
  * M2-2 OPEN).
  */
 
-import type { Database } from "@endpaper/data";
+import type { Database } from "@libartus/data";
 import {
   createContext,
   type ReactNode,

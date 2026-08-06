@@ -4,7 +4,7 @@
  * A thin adapter over the browser `fetch`, implementing the connectors'
  * `HttpClient` interface. This is the ONLY place `apps/web` speaks HTTP for book
  * sources; every connector call receives this client so the §2 boundary holds
- * (ui/apps reach servers only through `@endpaper/connectors`).
+ * (ui/apps reach servers only through `@libartus/connectors`).
  *
  * ── CORS reality (M2-10) ──────────────────────────────────────────────────
  * A browser `fetch` to a cross-origin OPDS host (e.g. gutenberg.org) is
@@ -19,7 +19,7 @@
  * no stored creds), and production cross-origin browse depends on the M5 proxy.
  */
 
-import type { HttpClient } from "@endpaper/connectors";
+import type { HttpClient } from "@libartus/connectors";
 
 /** A preset origin and the dev Vite-proxy path it is rewritten onto. */
 interface DevProxyRoute {

@@ -1,4 +1,4 @@
-import { highlightColor, type SelectionInfo } from "@endpaper/engine";
+import { highlightColor, type SelectionInfo } from "@libartus/engine";
 import { ANNOTATION_COLORS } from "./annotationColors";
 
 export interface HighlightMenuProps {

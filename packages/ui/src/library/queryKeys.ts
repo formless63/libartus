@@ -2,7 +2,7 @@
  * Shared TanStack Query key conventions for catalog/library data (SPEC §8). Kept
  * framework-free — plain readonly arrays — so every shell (web now, mobile
  * later) caches under the same key namespace and invalidations line up. The
- * `ListBooksArgs` shape mirrors `@endpaper/data`'s `ListBooksOptions` structurally
+ * `ListBooksArgs` shape mirrors `@libartus/data`'s `ListBooksOptions` structurally
  * without importing it, keeping the dependency edge out of `packages/ui`.
  */
 

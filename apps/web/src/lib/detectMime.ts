@@ -3,12 +3,12 @@
  *
  * Browsers rarely populate `File.type` correctly for MOBI/AZW3/FB2 (and often
  * not CBZ), so extension is the only reliable signal here. The MIME values
- * below are drawn from `@endpaper/engine`'s own public constants so this map
+ * below are drawn from `@libartus/engine`'s own public constants so this map
  * can never drift from what `createEngine()` actually dispatches on — this
  * module never touches foliate-js/pdf.js itself, only the engine's contract.
  */
 
-import { PDF_MIME } from "@endpaper/engine";
+import { PDF_MIME } from "@libartus/engine";
 
 /** Extensions the open-file button accepts, mapped to the MIME `createEngine()` expects. */
 export const EXTENSION_MIME: Readonly<Record<string, string>> = {

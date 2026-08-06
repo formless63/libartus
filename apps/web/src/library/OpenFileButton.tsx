@@ -7,7 +7,7 @@ export interface OpenFileButtonProps {
 
 /**
  * Open-file button (SPEC §8/M1-6): accepts epub/cbz/pdf/mobi/azw3/fb2, sniffs
- * the MIME from the filename (`@endpaper/engine`'s own extension map — see
+ * the MIME from the filename (`@libartus/engine`'s own extension map — see
  * `lib/detectMime`), and hands both up so the reader route can call
  * `createEngine(mime, …)`. This is the entire library screen at this
  * milestone; the virtualized grid is a later task.

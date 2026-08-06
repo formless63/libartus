@@ -46,7 +46,7 @@ export interface CacheStorageLike {
 }
 
 /** Default Cache Storage bucket name for covers. */
-export const COVER_CACHE_NAME = "endpaper-covers";
+export const COVER_CACHE_NAME = "libartus-covers";
 
 /**
  * Turn an opaque cache key into a same-origin request URL. Cache Storage keys on
@@ -54,7 +54,7 @@ export const COVER_CACHE_NAME = "endpaper-covers";
  * actually fetched — only used as a stable map key.
  */
 function keyToRequest(key: string): string {
-  return `https://covers.endpaper.invalid/${encodeURIComponent(key)}`;
+  return `https://covers.libartus.invalid/${encodeURIComponent(key)}`;
 }
 
 /**

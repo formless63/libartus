@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { SelectionInfo } from "@endpaper/engine";
+import type { SelectionInfo } from "@libartus/engine";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ANNOTATION_COLORS } from "./annotationColors";

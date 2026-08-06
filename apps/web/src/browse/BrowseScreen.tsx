@@ -13,14 +13,14 @@
  * in production via the M5 sync-server proxy.
  */
 
-import type { Acquisition, Entry, HttpClient } from "@endpaper/connectors";
-import type { Database, Source } from "@endpaper/data";
+import type { Acquisition, Entry, HttpClient } from "@libartus/connectors";
+import type { Database, Source } from "@libartus/data";
 import {
   bookQueryKeys,
   CoverImage,
   type LibraryItem,
   WebCoverCache,
-} from "@endpaper/ui";
+} from "@libartus/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { webFileStore, webHttpClient } from "../platform.js";

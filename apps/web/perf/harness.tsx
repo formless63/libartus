@@ -5,7 +5,7 @@
  * loop, and signals `window.__perfReady` once mounted and painted so the
  * driver can start measuring.
  */
-import { LibraryGrid, type LibraryItem } from "@endpaper/ui";
+import { LibraryGrid, type LibraryItem } from "@libartus/ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { generateBooks } from "../src/db/seed.js";

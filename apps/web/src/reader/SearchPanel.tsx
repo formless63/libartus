@@ -1,4 +1,4 @@
-import type { EngineHost, Locator, SearchResult } from "@endpaper/engine";
+import type { EngineHost, Locator, SearchResult } from "@libartus/engine";
 import { useEffect, useRef, useState } from "react";
 
 export interface SearchPanelProps {

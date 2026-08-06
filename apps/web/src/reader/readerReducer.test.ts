@@ -3,7 +3,7 @@ import type {
   BookHandle,
   Relocation,
   SelectionInfo,
-} from "@endpaper/engine";
+} from "@libartus/engine";
 import { describe, expect, it } from "vitest";
 import {
   NAV_IDLE,

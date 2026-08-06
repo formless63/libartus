@@ -5,8 +5,8 @@
  * session state, and outlives any single book being open.
  */
 
-import type { Flow } from "@endpaper/engine";
-import type { ReaderTheme } from "@endpaper/ui";
+import type { Flow } from "@libartus/engine";
+import type { ReaderTheme } from "@libartus/ui";
 import { create } from "zustand";
 
 export interface AppearanceState {

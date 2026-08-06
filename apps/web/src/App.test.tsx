@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { Database } from "@endpaper/data";
+import type { Database } from "@libartus/data";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
@@ -41,7 +41,7 @@ function renderApp() {
 describe("App", () => {
   it("renders the library screen with an open-file control", async () => {
     renderApp();
-    await waitFor(() => expect(screen.getByText("Endpaper")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Libartus")).toBeTruthy());
     expect(
       screen.getByLabelText("Open book…", { selector: "input" }),
     ).toBeTruthy();

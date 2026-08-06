@@ -15,8 +15,8 @@
 
 import type { FileStore } from "./fileStore.js";
 
-/** Root subdirectory under OPFS for all Endpaper file blobs. */
-const ROOT_DIR = "endpaper-files";
+/** Root subdirectory under OPFS for all Libartus file blobs. */
+const ROOT_DIR = "libartus-files";
 
 async function root(): Promise<FileSystemDirectoryHandle> {
   return navigator.storage.getDirectory();

@@ -1,5 +1,5 @@
 /**
- * @endpaper/ui — shared components, stores, theming.
+ * @libartus/ui — shared components, stores, theming.
  */
 
 export const UI_VERSION = "0.0.0";

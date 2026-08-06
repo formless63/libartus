@@ -1,4 +1,4 @@
-import { highlightColor } from "@endpaper/engine";
+import { highlightColor } from "@libartus/engine";
 import type { SessionAnnotation } from "./readerReducer";
 
 export interface AnnotationsListProps {

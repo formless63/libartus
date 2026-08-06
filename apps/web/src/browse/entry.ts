@@ -7,8 +7,8 @@
  * (OPDS-PSE) links that wait for M4.
  */
 
-import type { Acquisition, Entry } from "@endpaper/connectors";
-import type { LibraryItem } from "@endpaper/ui";
+import type { Acquisition, Entry } from "@libartus/connectors";
+import type { LibraryItem } from "@libartus/ui";
 
 /** Adapt an `Entry` to the `LibraryItem` shape the cover grid/cell renders. */
 export function entryToLibraryItem(entry: Entry): LibraryItem {

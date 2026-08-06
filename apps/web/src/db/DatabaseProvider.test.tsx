@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import type { Database } from "@endpaper/data";
+import type { Database } from "@libartus/data";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { DatabaseProvider, useDeviceDb } from "./DatabaseProvider";

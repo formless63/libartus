@@ -5,7 +5,7 @@
  * this is test-safe; the heavy work happens lazily inside their methods.
  */
 
-import type { HttpClient } from "@endpaper/connectors";
+import type { HttpClient } from "@libartus/connectors";
 import { createWebHttpClient } from "./connectors/webHttpClient.js";
 import type { FileStore } from "./storage/fileStore.js";
 import { opfsFileStore } from "./storage/opfsFileStore.js";

@@ -48,7 +48,7 @@ export interface KavitaAuth {
   apiKey: string;
 }
 
-const DEFAULT_PLUGIN_NAME = "Endpaper";
+const DEFAULT_PLUGIN_NAME = "Libartus";
 
 function joinUrl(baseUrl: string, path: string): string {
   return `${baseUrl.replace(/\/+$/, "")}${path}`;

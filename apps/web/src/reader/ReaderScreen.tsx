@@ -1,6 +1,6 @@
-import type { Annotation, EngineHost, Locator } from "@endpaper/engine";
-import { createEngine } from "@endpaper/engine";
-import { applyThemeVars, resolveTheme, THEME_VARS } from "@endpaper/ui";
+import type { Annotation, EngineHost, Locator } from "@libartus/engine";
+import { createEngine } from "@libartus/engine";
+import { applyThemeVars, resolveTheme, THEME_VARS } from "@libartus/ui";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { usePrefersDark } from "../lib/usePrefersDark";
 import { AnnotationsList } from "./AnnotationsList";

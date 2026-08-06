@@ -1,4 +1,4 @@
-# @endpaper/web
+# @libartus/web
 
 The web-core SPA (SPEC §8). Vite + React 19. Consumed as-is by the Capacitor
 shells (`apps/mobile`, SPEC §9).
@@ -101,7 +101,7 @@ the two things that are actually verifiable in this environment:
    without it). Runs on every `pnpm check`.
 
 2. **Render/scroll timing — automated, on demand, real browser.**
-   `perf/run.mjs` (`pnpm --filter @endpaper/web perf:library`, or `node
+   `perf/run.mjs` (`pnpm --filter @libartus/web perf:library`, or `node
    perf/run.mjs [count]`) is a standalone Playwright script, not wired into
    `pnpm check` for the same reason `test:browser` is a separate script:
    it needs a real browser and is slower than the fast inner loop. It:

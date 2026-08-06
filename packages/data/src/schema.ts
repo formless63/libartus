@@ -1,5 +1,5 @@
 /**
- * Endpaper data schema (SPEC §7.1).
+ * Libartus data schema (SPEC §7.1).
  *
  * One Drizzle schema drives both the device DB and the server DB — the tables
  * that overlap are identical, so the same migrations and repositories run over
@@ -26,7 +26,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
-/** Book server kinds Endpaper can attach (SPEC §6). */
+/** Book server kinds Libartus can attach (SPEC §6). */
 export type SourceKind = "kavita" | "komga" | "opds";
 
 /** Annotation kinds (SPEC §7.1). */

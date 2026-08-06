@@ -4,7 +4,7 @@
  * list so both screens stay in sync.
  */
 
-import type { Database } from "@endpaper/data";
+import type { Database } from "@libartus/data";
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { listStoredFiles, type StoredFile } from "./storedFiles.js";
 

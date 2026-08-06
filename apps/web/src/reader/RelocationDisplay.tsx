@@ -1,4 +1,4 @@
-import type { Relocation } from "@endpaper/engine";
+import type { Relocation } from "@libartus/engine";
 
 export interface RelocationDisplayProps {
   readonly relocation: Relocation | null;

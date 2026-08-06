@@ -14,8 +14,8 @@
  *     {@link needsCredentials} decides which sources are in that state.
  */
 
-import type { SourceKind as ConnectorKind } from "@endpaper/connectors";
-import type { SourceKind as DataSourceKind } from "@endpaper/data";
+import type { SourceKind as ConnectorKind } from "@libartus/connectors";
+import type { SourceKind as DataSourceKind } from "@libartus/data";
 
 /** Map a connectors `SourceKind` onto the persisted `sources.kind` (§7.1). */
 export function toDataSourceKind(kind: ConnectorKind): DataSourceKind {

@@ -10,11 +10,11 @@ import {
   type Database,
   opfsExec,
   runMigrations,
-} from "@endpaper/data";
+} from "@libartus/data";
 import { checkLiveOpfs, type OpfsStatus } from "./opfsGuard";
 
 /** OPFS path for the library database. */
-export const DEVICE_DB_PATH = "endpaper.sqlite3";
+export const DEVICE_DB_PATH = "libartus.sqlite3";
 
 export interface DeviceDbBoot {
   readonly db: Database;

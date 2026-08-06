@@ -1,5 +1,5 @@
 /**
- * @endpaper/connectors — OPDS/Kavita/Komga/Gutenberg/Standard Ebooks clients.
+ * @libartus/connectors — OPDS/Kavita/Komga/Gutenberg/Standard Ebooks clients.
  * Pure fetch + parsing over an injectable HttpClient; no ui imports.
  */
 

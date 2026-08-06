@@ -1,4 +1,4 @@
-import { isFoliateMime, PDF_MIME } from "@endpaper/engine";
+import { isFoliateMime, PDF_MIME } from "@libartus/engine";
 import { describe, expect, it } from "vitest";
 import { detectMimeFromFilename, EXTENSION_MIME } from "./detectMime";
 

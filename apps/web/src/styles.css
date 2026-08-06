@@ -2,7 +2,7 @@
 
 /*
  * Reader theme CSS variables (SPEC §8) default to `light` before JS applies
- * the resolved theme via `applyThemeVars` — see @endpaper/ui/theme. Layout
+ * the resolved theme via `applyThemeVars` — see @libartus/ui/theme. Layout
  * is Tailwind utility classes in JSX; this file only holds what Tailwind
  * can't express (the variable defaults themselves, and a visually-hidden
  * pattern for the native file input).

@@ -11,9 +11,9 @@
  * action is disabled here. Anonymous OPDS sources get a working "Browse" button.
  */
 
-import type { Database, Source } from "@endpaper/data";
-import { deleteSource } from "@endpaper/data";
-import { bookQueryKeys } from "@endpaper/ui";
+import type { Database, Source } from "@libartus/data";
+import { deleteSource } from "@libartus/data";
+import { bookQueryKeys } from "@libartus/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { webHttpClient } from "../platform.js";

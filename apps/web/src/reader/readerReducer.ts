@@ -31,7 +31,7 @@ import type {
   BookHandle,
   Relocation,
   SelectionInfo,
-} from "@endpaper/engine";
+} from "@libartus/engine";
 
 /** Direction of a serialized nav request. */
 export type NavDirection = "next" | "prev";

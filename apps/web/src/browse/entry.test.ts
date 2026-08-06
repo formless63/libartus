@@ -1,4 +1,4 @@
-import type { Entry } from "@endpaper/connectors";
+import type { Entry } from "@libartus/connectors";
 import { describe, expect, it } from "vitest";
 import {
   downloadableAcquisitions,

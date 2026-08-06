@@ -10,7 +10,7 @@
  * callers gate it behind `import.meta.env.DEV`.
  */
 
-import { type Database, type NewBook, upsertBook } from "@endpaper/data";
+import { type Database, type NewBook, upsertBook } from "@libartus/data";
 
 const ADJECTIVES = [
   "Silent",

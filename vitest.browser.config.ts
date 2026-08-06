@@ -17,7 +17,7 @@ import {
 function cspProbe(): Plugin {
   let hits = 0;
   return {
-    name: "endpaper:csp-probe",
+    name: "libartus:csp-probe",
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
         const url = request.url ?? "";

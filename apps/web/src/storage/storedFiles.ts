@@ -2,15 +2,15 @@
  * Storage-screen data (M2-11, SPEC §8: "storage screen listing downloaded files
  * with size + delete").
  *
- * `@endpaper/data` has no "all files" query (files are addressed per book), so
+ * `@libartus/data` has no "all files" query (files are addressed per book), so
  * we compose the listing from `listBooks` + `listFilesByBook`. Deleting a file
  * removes the OPFS blob first, then the rows (deleting the book cascades its
  * `files`), so no orphan bytes are left behind. Pure orchestration over injected
  * db + {@link FileStore}, unit-tested without OPFS.
  */
 
-import type { Book, Database } from "@endpaper/data";
-import { deleteBook, listBooks, listFilesByBook } from "@endpaper/data";
+import type { Book, Database } from "@libartus/data";
+import { deleteBook, listBooks, listFilesByBook } from "@libartus/data";
 import type { FileStore } from "./fileStore.js";
 
 /** A downloaded book plus its stored-file metadata (one row per file). */

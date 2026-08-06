@@ -1,10 +1,10 @@
-import type { Book, BookFile, Database } from "@endpaper/data";
+import type { Book, BookFile, Database } from "@libartus/data";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryFileStore } from "../storage/fileStore";
 
 const getBook = vi.fn();
 const listFilesByBook = vi.fn();
-vi.mock("@endpaper/data", () => ({
+vi.mock("@libartus/data", () => ({
   getBook: (...a: unknown[]) => getBook(...a),
   listFilesByBook: (...a: unknown[]) => listFilesByBook(...a),
 }));

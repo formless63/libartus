@@ -8,10 +8,10 @@
  * foreground streaming is the accepted M2 path (SPEC §9).
  *
  * The `HttpClient` is the connectors' web adapter, so this stays behind the §2
- * boundary — no raw book-server fetch escapes `@endpaper/connectors`' shape.
+ * boundary — no raw book-server fetch escapes `@libartus/connectors`' shape.
  */
 
-import type { HttpClient } from "@endpaper/connectors";
+import type { HttpClient } from "@libartus/connectors";
 
 /** Progress tick: bytes received so far, and the total when known. */
 export interface DownloadProgress {

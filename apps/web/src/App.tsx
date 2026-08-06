@@ -1,4 +1,4 @@
-import type { Source } from "@endpaper/data";
+import type { Source } from "@libartus/data";
 import { useState } from "react";
 import { BrowseScreen } from "./browse/BrowseScreen";
 import { useDeviceDb } from "./db/DatabaseProvider";

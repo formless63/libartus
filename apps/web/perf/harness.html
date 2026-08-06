@@ -2,12 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>Endpaper — library grid perf harness (M2-12)</title>
+    <title>Libartus — library grid perf harness (M2-12)</title>
     <!--
       Belt-and-suspenders sizing for the grid's scroll container, independent
       of Tailwind: on a freshly-started dev server Tailwind v4's content
       scanner (`../src/styles.css`, imported by `harness.tsx`) has not always
-      finished discovering classes used inside `@endpaper/ui` (a workspace
+      finished discovering classes used inside `@libartus/ui` (a workspace
       package, not this app's own `src/`) by the time this page's first paint
       happens — observed empirically, cuts `.h-full`/`.overflow-auto` from
       the very first response on a cold server. Without a real clipped

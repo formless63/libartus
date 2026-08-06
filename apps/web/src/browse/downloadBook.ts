@@ -13,14 +13,14 @@
  * fetched only through the injected `HttpClient` — the §2 connectors boundary.
  */
 
-import type { Acquisition, Entry, HttpClient } from "@endpaper/connectors";
-import type { Database, NewBook, NewBookFile } from "@endpaper/data";
+import type { Acquisition, Entry, HttpClient } from "@libartus/connectors";
+import type { Database, NewBook, NewBookFile } from "@libartus/data";
 import {
   enqueueDownload,
   updateDownload,
   upsertBook,
   upsertFile,
-} from "@endpaper/data";
+} from "@libartus/data";
 import {
   fetchWithProgress,
   type ProgressFn,

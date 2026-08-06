@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { Book, Database } from "@endpaper/data";
+import type { Book, Database } from "@libartus/data";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // not the drizzle SQL it would run — the DB itself is exercised in
 // packages/data's own suite.
 const listBooks = vi.fn();
-vi.mock("@endpaper/data", () => ({
+vi.mock("@libartus/data", () => ({
   listBooks: (...a: unknown[]) => listBooks(...a),
 }));
 

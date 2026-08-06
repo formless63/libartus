@@ -8,8 +8,8 @@
  * orchestration over injected repo/db + store, so it is unit-tested without OPFS.
  */
 
-import type { Database } from "@endpaper/data";
-import { getBook, listFilesByBook } from "@endpaper/data";
+import type { Database } from "@libartus/data";
+import { getBook, listFilesByBook } from "@libartus/data";
 import type { FileStore } from "../storage/fileStore.js";
 
 /** Extension for a filename from a MIME (cosmetic; reader dispatches on MIME). */

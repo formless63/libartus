@@ -9,7 +9,7 @@
  *    subset), so it lands in the D1 "needs credentials (M5 proxy)" state.
  */
 
-import { gutenbergSource, standardEbooksSource } from "@endpaper/connectors";
+import { gutenbergSource, standardEbooksSource } from "@libartus/connectors";
 import type { AddSourceInput } from "./addSource.js";
 
 export interface SourcePreset {

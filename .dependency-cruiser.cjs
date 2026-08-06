@@ -6,7 +6,7 @@
  *   packages/engine/src/...   packages/connectors/src/...
  *   packages/ui/src/...       packages/data/src/...
  *   apps/web/src/...          apps/server/src/...   apps/mobile/src/...
- * Workspace deps (`@endpaper/*`) resolve through node_modules symlinks to the
+ * Workspace deps (`@libartus/*`) resolve through node_modules symlinks to the
  * package's `main` barrel (packages/<pkg>/src/index.ts).
  *
  * @type {import('dependency-cruiser').IConfiguration}
@@ -29,7 +29,7 @@ module.exports = {
       to: {
         path: [
           "^packages/(ui|connectors|data)/",
-          "^@endpaper/(ui|connectors|data)(/|$)",
+          "^@libartus/(ui|connectors|data)(/|$)",
           "(^|[/\\\\])react(-dom)?([/\\\\]|$)",
         ],
       },
@@ -47,7 +47,7 @@ module.exports = {
       to: {
         path: [
           "^packages/ui/",
-          "^@endpaper/ui(/|$)",
+          "^@libartus/ui(/|$)",
           "(^|[/\\\\])react(-dom)?([/\\\\]|$)",
         ],
       },
@@ -55,23 +55,23 @@ module.exports = {
 
     // ── SPEC §2: ui/apps reach book servers only through connectors ───
     // ui/apps must never import a Kavita/Komga/OPDS client directly; they go
-    // through the `@endpaper/connectors` barrel (packages/connectors/src/index).
+    // through the `@libartus/connectors` barrel (packages/connectors/src/index).
     // A deep import into connectors internals resolves to a non-index path and
     // is forbidden here.
     {
       name: "ui-apps-through-connectors-barrel",
       comment:
         "SPEC §2: ui/apps never speak raw HTTP to book servers — always via " +
-        "@endpaper/connectors. Import the package barrel, not the internal " +
+        "@libartus/connectors. Import the package barrel, not the internal " +
         "Kavita/Komga/OPDS client modules directly.",
       severity: "error",
       from: { path: "^(packages/ui|apps/web|apps/mobile)/src" },
-      // The barrel import `@endpaper/connectors` (bare, no subpath) is allowed;
+      // The barrel import `@libartus/connectors` (bare, no subpath) is allowed;
       // any deep import into connectors internals is not — whether it resolves
       // (packages/connectors/src/<non-index>) or stays a bare subpath specifier
-      // (@endpaper/connectors/<something>).
+      // (@libartus/connectors/<something>).
       to: {
-        path: ["^packages/connectors/src/", "^@endpaper/connectors/"],
+        path: ["^packages/connectors/src/", "^@libartus/connectors/"],
         pathNot: "^packages/connectors/src/index\\.[jt]s$",
       },
     },
@@ -87,9 +87,9 @@ module.exports = {
       to: {
         path: [
           "^packages/(engine|ui|connectors)/",
-          "^@endpaper/(engine|ui|connectors)(/|$)",
+          "^@libartus/(engine|ui|connectors)(/|$)",
           "^apps/(web|mobile)/",
-          "^@endpaper/(web|mobile)(/|$)",
+          "^@libartus/(web|mobile)(/|$)",
         ],
       },
     },

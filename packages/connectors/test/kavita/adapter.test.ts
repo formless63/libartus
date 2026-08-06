@@ -77,7 +77,7 @@ describe("KavitaConnector.authenticate (§6.5)", () => {
     const call = calls[0];
     expect(call?.method).toBe("POST");
     expect(call?.url).toBe(
-      `${BASE}/api/Plugin/authenticate?apiKey=MY-API-KEY&pluginName=Endpaper`,
+      `${BASE}/api/Plugin/authenticate?apiKey=MY-API-KEY&pluginName=Libartus`,
     );
   });
 

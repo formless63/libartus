@@ -1,5 +1,5 @@
-import type { DetectionResult, HttpClient } from "@endpaper/connectors";
-import type { Database, NewSource } from "@endpaper/data";
+import type { DetectionResult, HttpClient } from "@libartus/connectors";
+import type { Database, NewSource } from "@libartus/data";
 import { describe, expect, it, vi } from "vitest";
 import { type AddSourceDeps, addSource } from "./addSource";
 

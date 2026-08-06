@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { EngineHost, SearchResult } from "@endpaper/engine";
+import type { EngineHost, SearchResult } from "@libartus/engine";
 import {
   act,
   cleanup,

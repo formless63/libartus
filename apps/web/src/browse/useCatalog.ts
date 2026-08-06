@@ -12,7 +12,7 @@ import {
   type Catalog,
   fetchCatalog,
   type HttpClient,
-} from "@endpaper/connectors";
+} from "@libartus/connectors";
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 
 /** Query-key namespace for browsed catalog pages. */

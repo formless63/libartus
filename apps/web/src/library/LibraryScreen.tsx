@@ -10,8 +10,8 @@
  * oversight.
  */
 
-import type { BookSort, SortOrder } from "@endpaper/data";
-import { bookQueryKeys, LibraryGrid, WebCoverCache } from "@endpaper/ui";
+import type { BookSort, SortOrder } from "@libartus/data";
+import { bookQueryKeys, LibraryGrid, WebCoverCache } from "@libartus/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useDeviceDb } from "../db/DatabaseProvider";
@@ -79,7 +79,7 @@ export function LibraryScreen({
   return (
     <main className="flex h-screen flex-col">
       <header className="flex flex-wrap items-center gap-4 border-b border-[var(--ep-border)] p-3">
-        <h1 className="text-xl font-semibold">Endpaper</h1>
+        <h1 className="text-xl font-semibold">Libartus</h1>
         <OpenFileButton onOpen={onOpenFile} />
         <button
           type="button"

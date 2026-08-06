@@ -1,4 +1,4 @@
-import type { ReaderTheme } from "@endpaper/ui";
+import type { ReaderTheme } from "@libartus/ui";
 import {
   MAX_FONT_SIZE,
   MIN_FONT_SIZE,

@@ -7,7 +7,7 @@
  * usable search endpoint (the UI then hides the search box).
  */
 
-import { gutenbergSearchUrl, type SourceKind } from "@endpaper/connectors";
+import { gutenbergSearchUrl, type SourceKind } from "@libartus/connectors";
 
 /** OpenSearch template token OPDS feeds use for the query string. */
 const SEARCH_TERMS_TOKEN = "{searchTerms}";

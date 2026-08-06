@@ -49,16 +49,16 @@ importers:
 
   apps/web:
     dependencies:
-      '@endpaper/connectors':
+      '@libartus/connectors':
         specifier: workspace:*
         version: link:../../packages/connectors
-      '@endpaper/data':
+      '@libartus/data':
         specifier: workspace:*
         version: link:../../packages/data
-      '@endpaper/engine':
+      '@libartus/engine':
         specifier: workspace:*
         version: link:../../packages/engine
-      '@endpaper/ui':
+      '@libartus/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       '@tanstack/react-query':

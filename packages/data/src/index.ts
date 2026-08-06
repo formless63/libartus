@@ -1,5 +1,5 @@
 /**
- * @endpaper/data — Drizzle schema, migrations, SqlExec drivers, repositories.
+ * @libartus/data — Drizzle schema, migrations, SqlExec drivers, repositories.
  *
  * One schema (`schema.ts`) drives three executors via `drizzle-orm/sqlite-proxy`:
  * `betterSqliteExec` (server), `opfsExec` (web / OPFS), `capacitorExec` (native,

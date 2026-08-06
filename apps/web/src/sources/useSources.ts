@@ -4,7 +4,7 @@
  * read; mutations invalidate `sourceQueryKeys.all`.
  */
 
-import { type Database, listSources, type Source } from "@endpaper/data";
+import { type Database, listSources, type Source } from "@libartus/data";
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 
 export const sourceQueryKeys = {

@@ -5,7 +5,7 @@
  * knobs.
  */
 
-import type { BookSort, SortOrder } from "@endpaper/data";
+import type { BookSort, SortOrder } from "@libartus/data";
 import { useId } from "react";
 
 export interface LibraryControlsProps {

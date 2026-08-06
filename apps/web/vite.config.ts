@@ -25,7 +25,7 @@ function crossOriginIsolation(): Plugin {
     next();
   };
   return {
-    name: "endpaper:cross-origin-isolation",
+    name: "libartus:cross-origin-isolation",
     configureServer(server) {
       server.middlewares.use(middleware);
     },
@@ -81,7 +81,7 @@ function crossOriginIsolation(): Plugin {
 function appContentSecurityPolicy(): Plugin {
   let isDev = false;
   return {
-    name: "endpaper:app-csp",
+    name: "libartus:app-csp",
     configResolved(config) {
       isDev = config.command === "serve";
     },

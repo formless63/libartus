@@ -1,6 +1,6 @@
 /**
  * The narrow shape the library grid renders. Deliberately a structural subset
- * of `@endpaper/data`'s `Book` (id/title/authors/series/seriesIndex/coverPath)
+ * of `@libartus/data`'s `Book` (id/title/authors/series/seriesIndex/coverPath)
  * so callers pass `Book[]` straight through — but declared here so `packages/ui`
  * stays decoupled from the data package (no import, no dependency edge).
  */

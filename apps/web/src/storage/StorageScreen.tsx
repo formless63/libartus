@@ -4,8 +4,8 @@
  * keeping the library and storage views in sync via query invalidation.
  */
 
-import type { Database } from "@endpaper/data";
-import { bookQueryKeys } from "@endpaper/ui";
+import type { Database } from "@libartus/data";
+import { bookQueryKeys } from "@libartus/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { webFileStore } from "../platform.js";
 import { deleteStoredBook, formatBytes } from "./storedFiles.js";

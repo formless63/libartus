@@ -1,5 +1,5 @@
 /**
- * @endpaper/engine — foliate-js/pdf.js hosts, panelizer, sandboxed iframe
+ * @libartus/engine — foliate-js/pdf.js hosts, panelizer, sandboxed iframe
  * management. Framework-free: no React, no imports from ui/connectors/data.
  */
 

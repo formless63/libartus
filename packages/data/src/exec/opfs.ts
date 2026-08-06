@@ -14,7 +14,7 @@ import { SQLocal } from "sqlocal";
 import type { SqlExec, SqlMethod } from "./sql-exec.js";
 
 export interface OpfsExecOptions {
-  /** OPFS file path for the database, e.g. `"endpaper.sqlite3"`. */
+  /** OPFS file path for the database, e.g. `"libartus.sqlite3"`. */
   readonly databasePath: string;
 }
 

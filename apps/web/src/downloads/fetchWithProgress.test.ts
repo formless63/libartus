@@ -1,4 +1,4 @@
-import type { HttpClient } from "@endpaper/connectors";
+import type { HttpClient } from "@libartus/connectors";
 import { describe, expect, it, vi } from "vitest";
 import { fetchWithProgress, parseContentLength } from "./fetchWithProgress";
 
