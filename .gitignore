@@ -1,0 +1,15 @@
+# planning / AI kit — kept local, not committed for now
+/CLAUDE.md
+/ORCHESTRATOR_PROMPT.md
+/SPEC.md
+/.claude/
+/docs/BACKLOG.md
+/docs/HANDOFF.md
+
+node_modules/
+dist/
+fixtures/external/
+docker/dev-servers/data/
+docker/dev-servers/library/
+*.log
+.DS_Store

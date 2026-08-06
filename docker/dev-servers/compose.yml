@@ -1,0 +1,23 @@
+# Local Kavita + Komga for connector integration tests. Seed ./library first:
+#   mkdir -p library/books library/comics
+#   cp ../../fixtures/minimal.epub ../../fixtures/external/*.epub library/books/ 2>/dev/null || true
+#   cp ../../fixtures/synthetic-panels.cbz library/comics/
+# Kavita: http://localhost:5000  (create admin on first run; add /library as a library)
+# Komga:  http://localhost:25600 (create admin on first run; add /data as a library)
+services:
+  kavita:
+    image: jvmilazz0/kavita:latest
+    ports: ["5000:5000"]
+    volumes:
+      - ./data/kavita:/kavita/config
+      - ./library:/library
+    restart: unless-stopped
+  komga:
+    image: gotson/komga:latest
+    ports: ["25600:25600"]
+    volumes:
+      - ./data/komga:/config
+      - ./library:/data
+    environment:
+      - JAVA_TOOL_OPTIONS=-Xmx512m
+    restart: unless-stopped
