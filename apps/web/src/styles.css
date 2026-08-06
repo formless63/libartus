@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+/*
+ * Reader theme CSS variables (SPEC §8) default to `light` before JS applies
+ * the resolved theme via `applyThemeVars` — see @endpaper/ui/theme. Layout
+ * is Tailwind utility classes in JSX; this file only holds what Tailwind
+ * can't express (the variable defaults themselves, and a visually-hidden
+ * pattern for the native file input).
+ *
+ * DECISION: Biome's CSS parser rejects `@apply` (Tailwind-specific syntax
+ * needs `css.parser.tailwindDirectives`, a root biome.json setting this
+ * task's blast radius does not cover) — so components use Tailwind utility
+ * classes directly in `className`, and this file stays plain CSS.
+ */
+:root {
+  --ep-bg: #ffffff;
+  --ep-fg: #1a1a1a;
+  --ep-accent: #2563eb;
+  --ep-muted: #5f5f5f;
+  --ep-border: #d9d9d9;
+}
+
+body {
+  margin: 0;
+  background: var(--ep-bg);
+  color: var(--ep-fg);
+  font-family: system-ui, sans-serif;
+}
+
+.ep-visually-hidden-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
