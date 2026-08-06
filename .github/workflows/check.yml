@@ -21,6 +21,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # §10.5: pnpm audit AND osv-scanner both run in CI.
+      - run: pnpm audit --audit-level high
       # `pnpm check` runs `pnpm test:browser`, which renders the engine in a
       # real browser (vitest browser mode + playwright).
       - run: pnpm exec playwright install --with-deps chromium

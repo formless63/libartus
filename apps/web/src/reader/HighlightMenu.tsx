@@ -1,4 +1,4 @@
-import type { SelectionInfo } from "@endpaper/engine";
+import { highlightColor, type SelectionInfo } from "@endpaper/engine";
 import { ANNOTATION_COLORS } from "./annotationColors";
 
 export interface HighlightMenuProps {
@@ -34,7 +34,7 @@ export function HighlightMenu({
           aria-label={`Highlight ${color}`}
           onClick={() => onPick(color)}
           className="h-6 w-6 rounded-full border border-[var(--ep-border)] focus-visible:outline-2 focus-visible:outline-[var(--ep-accent)]"
-          style={{ backgroundColor: color }}
+          style={{ backgroundColor: highlightColor(color) }}
         />
       ))}
       <button

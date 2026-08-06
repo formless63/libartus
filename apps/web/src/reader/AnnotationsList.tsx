@@ -1,3 +1,4 @@
+import { highlightColor } from "@endpaper/engine";
 import type { SessionAnnotation } from "./readerReducer";
 
 export interface AnnotationsListProps {
@@ -30,7 +31,7 @@ export function AnnotationsList({
           <span
             aria-hidden="true"
             className="h-3 w-3 shrink-0 rounded-full border border-[var(--ep-border)]"
-            style={{ backgroundColor: annotation.color }}
+            style={{ backgroundColor: highlightColor(annotation.color) }}
           />
           <span className="flex-1 truncate">{annotation.text}</span>
           <button
