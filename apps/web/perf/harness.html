@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Endpaper — library grid perf harness (M2-12)</title>
+    <!--
+      Belt-and-suspenders sizing for the grid's scroll container, independent
+      of Tailwind: on a freshly-started dev server Tailwind v4's content
+      scanner (`../src/styles.css`, imported by `harness.tsx`) has not always
+      finished discovering classes used inside `@endpaper/ui` (a workspace
+      package, not this app's own `src/`) by the time this page's first paint
+      happens — observed empirically, cuts `.h-full`/`.overflow-auto` from
+      the very first response on a cold server. Without a real clipped
+      viewport height the virtualizer's initial `getRect` measurement (SPEC
+      §8 windowing, see `LibraryGrid.tsx`) sees an unbounded container and
+      "virtualizes" nothing (every row mounts) — exactly the failure mode
+      this harness exists to catch, so it must not be caused by the harness
+      itself. This rule pins the one CSS property the measurement actually
+      depends on; Tailwind's own utility classes still apply once it catches
+      up and are harmless either way.
+    -->
+    <style>
+      [role="grid"] {
+        height: 100%;
+        overflow: auto;
+      }
+    </style>
+  </head>
+  <body style="margin: 0">
+    <!--
+      Standalone perf harness (M2-12, SPEC §13 M2: "library virtualized at 5k
+      synthetic entries without jank"). Not part of the shipped app — served
+      only by the throwaway dev server `perf/run.mjs` starts, and never listed
+      as a `vite build` entry, so it ships nothing to production.
+
+      Deliberately bypasses `DatabaseProvider`/OPFS: it mounts `LibraryGrid`
+      directly against synthetic items from the real `generateBooks` seed
+      generator (`../src/db/seed.ts`), so the measurement is about the grid's
+      virtualization, not the SQLite/OPFS write path (which needs a real
+      browser profile and isn't the M2-12 target — see apps/web/README.md).
+    -->
+    <div id="root"></div>
+    <script type="module" src="./harness.tsx"></script>
+  </body>
+</html>
