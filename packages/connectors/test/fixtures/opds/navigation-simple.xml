@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"
+      xmlns:opds="http://opds-spec.org/2010/catalog">
+  <id>urn:uuid:2853ba30-3e92-4102-b0af-9ecc84d6a234</id>
+  <title>Endpaper Test Library — Root Catalog</title>
+  <updated>2024-01-15T09:00:00Z</updated>
+  <icon>/favicon.ico</icon>
+  <author>
+    <name>Endpaper Test Fixtures</name>
+    <uri>https://example.invalid/</uri>
+  </author>
+  <link rel="self" href="/opds" type="application/atom+xml;profile=opds-catalog;kind=navigation"/>
+  <link rel="start" href="/opds" type="application/atom+xml;profile=opds-catalog;kind=navigation"/>
+  <link rel="search" href="/opds/search.xml" type="application/opensearchdescription+xml"/>
+
+  <entry>
+    <id>urn:uuid:1</id>
+    <title>Fiction</title>
+    <updated>2024-01-10T00:00:00Z</updated>
+    <content type="text">Novels and short story collections.</content>
+    <link rel="subsection" href="/opds/fiction" type="application/atom+xml;profile=opds-catalog;kind=acquisition"/>
+  </entry>
+
+  <entry>
+    <id>urn:uuid:2</id>
+    <title>Non-Fiction</title>
+    <updated>2024-01-11T00:00:00Z</updated>
+    <content type="text">Essays, biography, history, science.</content>
+    <link rel="subsection" href="/opds/nonfiction" type="application/atom+xml;profile=opds-catalog;kind=acquisition"/>
+  </entry>
+
+  <entry>
+    <id>urn:uuid:3</id>
+    <title>New Arrivals</title>
+    <updated>2024-01-15T00:00:00Z</updated>
+    <content type="text">Recently added titles.</content>
+    <link rel="http://opds-spec.org/sort/new" href="/opds/new" type="application/atom+xml;profile=opds-catalog;kind=acquisition"/>
+  </entry>
+</feed>

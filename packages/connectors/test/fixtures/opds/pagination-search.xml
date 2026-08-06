@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"
+      xmlns:opds="http://opds-spec.org/2010/catalog"
+      xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/">
+  <id>urn:uuid:2853ba30-3e92-4102-b0af-9ecc84d6a236</id>
+  <title>New Arrivals — Page 2</title>
+  <updated>2024-01-15T00:00:00Z</updated>
+  <opensearch:totalResults>57</opensearch:totalResults>
+  <opensearch:itemsPerPage>20</opensearch:itemsPerPage>
+  <opensearch:startIndex>21</opensearch:startIndex>
+
+  <link rel="self" href="/opds/new?page=2" type="application/atom+xml;profile=opds-catalog;kind=acquisition"/>
+  <link rel="start" href="/opds" type="application/atom+xml;profile=opds-catalog;kind=navigation"/>
+  <link rel="up" href="/opds" type="application/atom+xml;profile=opds-catalog;kind=navigation"/>
+  <link rel="first" href="/opds/new?page=1" type="application/atom+xml;profile=opds-catalog;kind=acquisition"/>
+  <link rel="previous" href="/opds/new?page=1" type="application/atom+xml;profile=opds-catalog;kind=acquisition"/>
+  <link rel="next" href="/opds/new?page=3" type="application/atom+xml;profile=opds-catalog;kind=acquisition"/>
+  <link rel="last" href="/opds/new?page=3" type="application/atom+xml;profile=opds-catalog;kind=acquisition"/>
+  <link rel="search" href="/opds/search.xml" type="application/opensearchdescription+xml"/>
+
+  <link rel="http://opds-spec.org/facet"
+        href="/opds/new?lang=en"
+        opds:facetGroup="Language"
+        opds:activeFacet="true"
+        title="English"/>
+  <link rel="http://opds-spec.org/facet"
+        href="/opds/new?lang=fr"
+        opds:facetGroup="Language"
+        title="French"/>
+  <link rel="http://opds-spec.org/facet"
+        href="/opds/new?fmt=epub"
+        opds:facetGroup="Format"
+        title="EPUB"/>
+
+  <entry>
+    <id>urn:uuid:book-21</id>
+    <title>Twenty-First Entry</title>
+    <author><name>Fixture Author</name></author>
+    <updated>2024-01-14T00:00:00Z</updated>
+    <link rel="http://opds-spec.org/acquisition/open-access" href="/download/book-21.epub" type="application/epub+zip"/>
+  </entry>
+
+  <entry>
+    <id>urn:uuid:book-22</id>
+    <title>Twenty-Second Entry</title>
+    <author><name>Fixture Author</name></author>
+    <updated>2024-01-14T00:00:00Z</updated>
+    <link rel="http://opds-spec.org/acquisition/open-access" href="/download/book-22.epub" type="application/epub+zip"/>
+  </entry>
+</feed>

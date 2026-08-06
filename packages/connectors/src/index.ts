@@ -9,3 +9,5 @@ export interface HttpClient {
 }
 
 export const CONNECTORS_VERSION = "0.0.0";
+
+export * from "./opds/index.js";

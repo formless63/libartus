@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Deliberately messy fixture — NOT a verbatim capture.
+  Network access to public OPDS catalogs (m.gutenberg.org, standardebooks.org,
+  feedbooks.com) returned 401/403 from this sandbox (bot/auth walls), so per
+  the task's fallback instructions this feed was hand-crafted to exercise the
+  kind of inconsistency real OPDS servers produce: unusual namespace prefixes,
+  missing optional fields, odd/differently-cased rel values, unknown vendor
+  elements, entities, and CDATA. See DECISIONS in the task report.
+-->
+<atom:feed xmlns:atom="http://www.w3.org/2005/Atom"
+            xmlns:dcterms="http://purl.org/dc/terms/"
+            xmlns:cat="http://opds-spec.org/2010/catalog">
+  <atom:id>tag:example.invalid,2024:messy-feed</atom:id>
+  <atom:title>Free &amp; Weird Books &#8212; "Bargain Bin"</atom:title>
+  <!-- no <atom:updated> at the feed level: some real servers omit it -->
+  <atom:link rel="self" href="/opds/messy" type="application/atom+xml;profile=opds-catalog;kind=acquisition" />
+  <atom:link rel="start" href="/opds"/>
+  <!-- search link with no type attribute at all -->
+  <atom:link rel="search" href="/opds/opensearch.xml"/>
+
+  <atom:entry>
+    <atom:id>urn:uuid:messy-1</atom:id>
+    <atom:title>Fish &amp; Chips: A Cook's Tale</atom:title>
+    <atom:updated>2019-06-01T12:00:00Z</atom:updated>
+    <!-- no atom:author; only dcterms:creator, with an unusual dcterms: prefix instead of dc: -->
+    <dcterms:creator>A. N. Onymous</dcterms:creator>
+    <dcterms:language>en-GB</dcterms:language>
+    <atom:summary><![CDATA[A tale with <em>raw</em> markup & unescaped ampersands, straight from a wild feed.]]></atom:summary>
+    <!-- unknown vendor element, declared with its own namespace, must be ignored (not fatal) -->
+    <vendor:extra xmlns:vendor="urn:example:vendor-ext" vendor:sku="ZZZ-001">some proprietary blob</vendor:extra>
+    <atom:category term="humor"/>
+    <atom:link rel="http://opds-spec.org/image" href="/covers/messy-1.jpg"/>
+    <!-- rel cased differently than the spec examples -->
+    <atom:link rel="HTTP://OPDS-SPEC.ORG/ACQUISITION/OPEN-ACCESS"
+               href="/download/messy-1.epub"
+               type="application/epub+zip"/>
+    <!-- a custom, non-OPDS vendor rel that must not be misclassified as acquisition -->
+    <atom:link rel="x-vendor:special-offer" href="/promo/messy-1"/>
+  </atom:entry>
+
+  <atom:entry>
+    <!-- no atom:id at all on this entry -->
+    <atom:title>Untitled Bundle (Vol. 2)</atom:title>
+    <!-- no atom:updated, no author/creator, no summary: minimal legal-ish entry -->
+    <atom:link rel="http://opds-spec.org/acquisition/borrow" href="/borrow/messy-2"/>
+  </atom:entry>
+
+  <atom:entry>
+    <atom:id>urn:uuid:messy-3</atom:id>
+    <atom:title type="xhtml">
+      <div xmlns="http://www.w3.org/1999/xhtml">The Quoted &#39;Classic&#39; <span>(Annotated)</span></div>
+    </atom:title>
+    <atom:updated>2020-02-29T00:00:00Z</atom:updated>
+    <atom:author>
+      <atom:name>Multiple Contributors</atom:name>
+    </atom:author>
+    <atom:content type="text">Plain text content sitting alongside an xhtml title.</atom:content>
+    <atom:link rel="http://opds-spec.org/image/thumbnail" href="/covers/messy-3-thumb.jpg" type="image/jpeg"/>
+    <!-- bare acquisition rel, no subtype suffix -->
+    <atom:link rel="http://opds-spec.org/acquisition"
+               href="/download/messy-3.pdf"
+               type="application/pdf"/>
+  </atom:entry>
+</atom:feed>

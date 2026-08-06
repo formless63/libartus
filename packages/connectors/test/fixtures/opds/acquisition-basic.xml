@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"
+      xmlns:dc="http://purl.org/dc/terms/"
+      xmlns:opds="http://opds-spec.org/2010/catalog">
+  <id>urn:uuid:2853ba30-3e92-4102-b0af-9ecc84d6a235</id>
+  <title>Fiction</title>
+  <updated>2024-01-10T00:00:00Z</updated>
+  <link rel="self" href="/opds/fiction" type="application/atom+xml;profile=opds-catalog;kind=acquisition"/>
+  <link rel="up" href="/opds" type="application/atom+xml;profile=opds-catalog;kind=navigation"/>
+  <link rel="start" href="/opds" type="application/atom+xml;profile=opds-catalog;kind=navigation"/>
+
+  <entry>
+    <id>urn:uuid:book-1</id>
+    <title>Pride and Prejudice</title>
+    <author>
+      <name>Jane Austen</name>
+      <uri>https://example.invalid/authors/austen</uri>
+    </author>
+    <updated>2023-11-01T00:00:00Z</updated>
+    <published>2023-10-01T00:00:00Z</published>
+    <dc:language>en</dc:language>
+    <dc:publisher>Endpaper Test Press</dc:publisher>
+    <dc:issued>1813</dc:issued>
+    <dc:identifier>urn:isbn:9780000000001</dc:identifier>
+    <summary>A novel of manners.</summary>
+    <category term="Fiction" label="Fiction" scheme="http://example.invalid/schemes/genre"/>
+    <category term="Romance" label="Romance" scheme="http://example.invalid/schemes/genre"/>
+    <link rel="http://opds-spec.org/image" href="/covers/book-1.jpg" type="image/jpeg"/>
+    <link rel="http://opds-spec.org/image/thumbnail" href="/covers/book-1-thumb.jpg" type="image/jpeg"/>
+    <link rel="http://opds-spec.org/acquisition/open-access"
+          href="/download/book-1.epub"
+          type="application/epub+zip"
+          title="Download EPUB"/>
+  </entry>
+
+  <entry>
+    <id>urn:uuid:book-2</id>
+    <title>The Mysterious Affair at Styles</title>
+    <author>
+      <name>Agatha Christie</name>
+    </author>
+    <updated>2023-11-02T00:00:00Z</updated>
+    <dc:language>en</dc:language>
+    <dc:issued>1920</dc:issued>
+    <summary>The first Poirot mystery.</summary>
+    <category term="Fiction"/>
+    <category term="Mystery"/>
+    <link rel="http://opds-spec.org/image" href="/covers/book-2.jpg" type="image/jpeg"/>
+    <link rel="http://opds-spec.org/acquisition/borrow"
+          href="/borrow/book-2"
+          type="application/atom+xml;type=entry;profile=opds-catalog"
+          title="Borrow"/>
+    <link rel="http://opds-spec.org/acquisition/sample"
+          href="/sample/book-2.epub"
+          type="application/epub+zip"
+          title="Preview"/>
+  </entry>
+
+  <entry>
+    <id>urn:uuid:book-3</id>
+    <title>Streaming Comic Example</title>
+    <author>
+      <name>Endpaper Fixtures</name>
+    </author>
+    <updated>2023-11-03T00:00:00Z</updated>
+    <summary>Entry exercising an OPDS-PSE page-streaming acquisition link.</summary>
+    <link rel="http://opds-spec.org/image" href="/covers/book-3.jpg" type="image/jpeg"/>
+    <link rel="http://opds-spec.org/acquisition/open-access"
+          href="/stream/book-3/{pageNumber}"
+          type="image/jpeg"
+          xmlns:pse="http://vaemendis.net/opds-pse/ns"
+          pse:count="24"
+          pse:lastRead="3"/>
+  </entry>
+</feed>
