@@ -61,6 +61,15 @@ const SIZE_PER_TIME_UNIT = 1600;
 const FRAME_DRAIN_TIMEOUT_MS = 100;
 
 /**
+ * Upper bound on {@link FoliateHost.close} waiting for an in-flight navigation.
+ *
+ * Long enough for a local blob: section to load and lay out, short enough that
+ * a wedged load cannot hang teardown. A slow load that overruns this is torn
+ * down anyway — the drain that follows still fences the common case.
+ */
+const NAVIGATION_SETTLE_TIMEOUT_MS = 2000;
+
+/**
  * Wait for one animation frame in `window`, or give up.
  *
  * Every section load leaves work queued in foliate-js's paginator that it will
@@ -156,6 +165,12 @@ export class FoliateHost implements EngineHost {
   #handle: BookHandle | null = null;
   #releaseResourceGuard: (() => void) | null = null;
   #releaseSandboxGuard: (() => void) | null = null;
+  /**
+   * The most recent navigation still potentially in flight. `close()` waits on
+   * it so foliate's post-load frame work runs against a live view, not one it
+   * is about to null (see {@link drainAnimationFrame}, {@link close}).
+   */
+  #navigation: Promise<unknown> = Promise.resolve();
 
   constructor(options: FoliateHostOptions) {
     this.#options = options;
@@ -303,6 +318,13 @@ export class FoliateHost implements EngineHost {
         view.removeEventListener("external-link", this.#handleExternalLink);
         view.removeEventListener("draw-annotation", this.#handleDrawAnnotation);
         view.removeEventListener("create-overlay", this.#handleCreateOverlay);
+        // A navigation still in flight has foliate mid-load: its `onLoad` will
+        // queue a background-repaint frame (paginator.js `setStyles`) *after*
+        // the drain below, which then dereferences the view/doc this teardown
+        // nulls — surfacing async as `getComputedStyle` on a detached node or a
+        // read off a null view. Letting the load finish against the live view
+        // first moves that frame ahead of the drain, which then catches it.
+        await this.#settleNavigation(view.ownerDocument.defaultView);
         await drainAnimationFrame(view.ownerDocument.defaultView);
         view.close();
         view.remove();
@@ -321,6 +343,28 @@ export class FoliateHost implements EngineHost {
     this.#progress = null;
     this.#handle = null;
     this.#annotations.clear();
+    this.#navigation = Promise.resolve();
+  }
+
+  /**
+   * Wait for the last-issued navigation to settle, bounded so a wedged load
+   * cannot hang {@link close}. Rejections are irrelevant here — `next`/`prev`
+   * already report them and the caller of a failed `goTo` already saw it; all
+   * teardown needs is for foliate to be done touching the live view.
+   */
+  async #settleNavigation(window: Window | null | undefined): Promise<void> {
+    const pending = this.#navigation.catch(() => {});
+    const setTimer = window?.setTimeout ?? globalThis.setTimeout;
+    await Promise.race([
+      pending,
+      new Promise<void>((resolve) => {
+        setTimer.call(
+          window ?? globalThis,
+          resolve,
+          NAVIGATION_SETTLE_TIMEOUT_MS,
+        );
+      }),
+    ]);
   }
 
   /**
@@ -365,19 +409,25 @@ export class FoliateHost implements EngineHost {
     const resolved = resolveLocator(book, target, this.#progress);
     if (!resolved)
       throw new EngineError(`goTo: cannot resolve ${JSON.stringify(target)}`);
-    await this.#view?.renderer.goTo(resolved);
+    const navigation = this.#view?.renderer.goTo(resolved);
+    // Tracked for teardown even though the caller awaits: `close()` can land
+    // while this navigation is still loading a section (route change mid-turn).
+    this.#navigation = Promise.resolve(navigation).catch(() => {});
+    await navigation;
   }
 
   next(): void {
-    void this.#view
+    const navigation = this.#view
       ?.next()
       .catch((cause) => this.#emitError("next failed", cause));
+    if (navigation) this.#navigation = navigation;
   }
 
   prev(): void {
-    void this.#view
+    const navigation = this.#view
       ?.prev()
       .catch((cause) => this.#emitError("prev failed", cause));
+    if (navigation) this.#navigation = navigation;
   }
 
   setFlow(flow: Flow): void {
