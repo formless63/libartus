@@ -5,7 +5,11 @@
 
 export const ENGINE_VERSION = "0.0.0";
 
-export { type CreateEngineOptions, createEngine } from "./create-engine.js";
+export {
+  type CreateEngineOptions,
+  createEngine,
+  PDF_MIME,
+} from "./create-engine.js";
 export {
   EngineError,
   EngineNotReadyError,
@@ -32,6 +36,23 @@ export {
   readSourceBytes,
   toFoliateFile,
 } from "./foliate/source.js";
+export {
+  ALGO_VERSION,
+  type ImageDataLike,
+  PANELIZE_DEFAULTS,
+  type PanelizeOptions,
+  type PanelizeResult,
+  type PanelRect,
+  panelCacheKey,
+  panelize,
+  type ReadingMode,
+} from "./panelizer/index.js";
+export {
+  loadPdfjs,
+  PdfHost,
+  type PdfHostOptions,
+  SAFE_DOCUMENT_PARAMETERS,
+} from "./pdf/index.js";
 export type * from "./types.js";
 export {
   type Archive,
