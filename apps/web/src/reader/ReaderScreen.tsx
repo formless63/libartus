@@ -1,12 +1,27 @@
-import type { Annotation, EngineHost, Locator } from "@libartus/engine";
-import { createEngine } from "@libartus/engine";
+import type {
+  Annotation,
+  EngineHost,
+  Locator,
+  PanelHost,
+  PanelRelocation,
+} from "@libartus/engine";
+import { createEngine, isPanelHost } from "@libartus/engine";
 import { applyThemeVars, resolveTheme, THEME_VARS } from "@libartus/ui";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { usePrefersDark } from "../lib/usePrefersDark";
+import { usePrefersReducedMotion } from "../lib/usePrefersReducedMotion";
 import { AnnotationsList } from "./AnnotationsList";
 import { AppearanceControls } from "./AppearanceControls";
 import { useAppearanceStore } from "./appearanceStore";
 import { HighlightMenu } from "./HighlightMenu";
+import { PanelModeControls } from "./PanelModeControls";
+import { PanelZones } from "./PanelZones";
+import {
+  PANEL_TRANSFORM_ORIGIN,
+  panelTransform,
+  panelTransformCss,
+  panelTransition,
+} from "./panelTransform";
 import { RelocationDisplay } from "./RelocationDisplay";
 import {
   READER_INITIAL_STATE,
@@ -38,13 +53,22 @@ const NAV_LOCK_MS = 150;
 export function ReaderScreen({ file, mime, onClose }: ReaderScreenProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<EngineHost | null>(null);
+  // Comic-only PanelHost view of the engine (SPEC §8), null for EPUB/PDF.
+  const panelHostRef = useRef<PanelHost | null>(null);
   const [state, dispatch] = useReducer(readerReducer, READER_INITIAL_STATE);
   const [showSearch, setShowSearch] = useState(false);
+
+  // Panel-mode UI state (M4-4b). The engine (PanelHost) is the source of truth;
+  // these mirror it so the chrome and the CSS transform can react.
+  const [panelsAvailable, setPanelsAvailable] = useState(false);
+  const [panelMode, setPanelMode] = useState(false);
+  const [panel, setPanel] = useState<PanelRelocation | null>(null);
 
   const theme = useAppearanceStore((s) => s.theme);
   const fontSize = useAppearanceStore((s) => s.fontSize);
   const flow = useAppearanceStore((s) => s.flow);
   const prefersDark = usePrefersDark();
+  const prefersReducedMotion = usePrefersReducedMotion();
 
   // Open the book once per (file, mime) pair.
   useEffect(() => {
@@ -71,10 +95,22 @@ export function ReaderScreen({ file, mime, onClose }: ReaderScreenProps) {
     });
 
     let cancelled = false;
+
+    // Panel mode is comic-only and additive (SPEC §8): narrow to the PanelHost
+    // and subscribe to its `panel` event, which publishes the current panel's
+    // engine-computed rect for the CSS transform below.
+    const panelHost = isPanelHost(engine) ? engine : null;
+    panelHostRef.current = panelHost;
+    const unsubPanel = panelHost?.on("panel", (relocation) => {
+      if (!cancelled) setPanel(relocation);
+    });
+
     engine
       .open(file)
       .then((handle) => {
-        if (!cancelled) dispatch({ type: "opened", handle });
+        if (cancelled) return;
+        dispatch({ type: "opened", handle });
+        setPanelsAvailable(panelHost?.panelsAvailable ?? false);
       })
       .catch((cause: unknown) => {
         if (!cancelled) {
@@ -90,6 +126,11 @@ export function ReaderScreen({ file, mime, onClose }: ReaderScreenProps) {
       unsubRelocate();
       unsubError();
       unsubSelection();
+      unsubPanel?.();
+      panelHostRef.current = null;
+      setPanelsAvailable(false);
+      setPanelMode(false);
+      setPanel(null);
       engineRef.current = null;
       void engine.close();
     };
@@ -112,6 +153,38 @@ export function ReaderScreen({ file, mime, onClose }: ReaderScreenProps) {
       applyThemeVars(containerRef.current.parentElement, resolved);
     }
   }, [theme, fontSize, prefersDark]);
+
+  // Panel-mode CSS transform (SPEC §8; M4-4b): apply a scale+translate to the
+  // page container so the engine-emitted panel rect fills the viewport. All
+  // geometry comes from the engine; this only derives the transform. When panel
+  // mode is off (or no panel yet) the container is reset to its normal scroll
+  // view. `prefers-reduced-motion` disables the between-panel animation
+  // (jump-cut), respected globally per SPEC §8.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    function apply() {
+      if (!el) return;
+      if (!panelMode || !panel) {
+        el.style.transform = "";
+        el.style.transformOrigin = "";
+        el.style.transition = "";
+        el.style.overflow = "";
+        return;
+      }
+      const t = panelTransform(panel.rect, {
+        width: el.clientWidth,
+        height: el.clientHeight,
+      });
+      el.style.transformOrigin = PANEL_TRANSFORM_ORIGIN;
+      el.style.transition = panelTransition(prefersReducedMotion);
+      el.style.transform = panelTransformCss(t);
+      el.style.overflow = "hidden";
+    }
+    apply();
+    window.addEventListener("resize", apply);
+    return () => window.removeEventListener("resize", apply);
+  }, [panelMode, panel, prefersReducedMotion]);
 
   // Serialized nav (SPEC §5.4, M1-9 follow-up): `readerReducer` only changes
   // `nav`'s object identity on a real lock-cycle transition (see its
@@ -139,6 +212,23 @@ export function ReaderScreen({ file, mime, onClose }: ReaderScreenProps) {
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       if (target && /^(input|textarea|select)$/i.test(target.tagName)) return;
+      // In panel mode, arrows/space advance PANELS (SPEC §8): plain arrow/space
+      // → panelNext, shift+arrow → panelPrev. Page-turn keys are shadowed while
+      // panel mode is on.
+      if (panelMode) {
+        const host = panelHostRef.current;
+        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          event.preventDefault();
+          if (event.shiftKey) host?.panelPrev();
+          else host?.panelNext();
+          return;
+        }
+        if (event.key === " ") {
+          event.preventDefault();
+          host?.panelNext();
+          return;
+        }
+      }
       if (event.key === "ArrowRight" || event.key === " ") {
         event.preventDefault();
         dispatch({ type: "nav-requested", direction: "next" });
@@ -152,10 +242,28 @@ export function ReaderScreen({ file, mime, onClose }: ReaderScreenProps) {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [state.status]);
+  }, [state.status, panelMode]);
 
   function handleResultSelected(locator: Locator) {
     void engineRef.current?.goTo(locator);
+  }
+
+  // Panel-mode controls → PanelHost API (SPEC §8; M4-4b). The engine advances
+  // panels and emits `panel`; this UI only calls the API and reflects state.
+  function handleTogglePanelMode() {
+    const host = panelHostRef.current;
+    if (!host) return;
+    if (panelMode) {
+      host.disablePanelMode();
+      setPanelMode(false);
+    } else {
+      host.enablePanelMode();
+      setPanelMode(true);
+      // Seed the first panel; subsequent ones arrive via the `panel` event.
+      void host.panelsForCurrentPage().then((p) => {
+        if (p) setPanel(p);
+      });
+    }
   }
 
   function handlePickColor(color: string) {
@@ -229,6 +337,16 @@ export function ReaderScreen({ file, mime, onClose }: ReaderScreenProps) {
             >
               Search
             </button>
+            <PanelModeControls
+              panelsAvailable={panelsAvailable}
+              panelMode={panelMode}
+              fullPage={panel?.fullPage ?? false}
+              panel={panel}
+              onToggleMode={handleTogglePanelMode}
+              onToggleFullPage={() => panelHostRef.current?.toggleFullPage()}
+              onPrev={() => panelHostRef.current?.panelPrev()}
+              onNext={() => panelHostRef.current?.panelNext()}
+            />
           </>
         )}
 
@@ -254,7 +372,18 @@ export function ReaderScreen({ file, mime, onClose }: ReaderScreenProps) {
         />
       )}
 
-      <div ref={containerRef} className="min-h-0 flex-1 overflow-auto" />
+      <div className="relative min-h-0 flex-1">
+        <div ref={containerRef} className="h-full w-full overflow-auto" />
+        {panelMode && panel && (
+          <PanelZones
+            mode={panel.mode}
+            onPrev={() => panelHostRef.current?.panelPrev()}
+            onNext={() => panelHostRef.current?.panelNext()}
+            onFullPageStart={() => panelHostRef.current?.setFullPage(true)}
+            onFullPageEnd={() => panelHostRef.current?.setFullPage(false)}
+          />
+        )}
+      </div>
 
       {selection && (
         <HighlightMenu
