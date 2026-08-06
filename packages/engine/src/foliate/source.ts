@@ -3,12 +3,17 @@
  *
  * foliate-js dispatches on `File.name`/`File.type`, so a raw Blob or
  * ArrayBuffer has to be re-wrapped with a filename derived from the MIME type
- * `createEngine()` was given. Every zip-backed source is scanned with the
- * SPEC §10.1 guards *before* it reaches foliate-js's vendored zip.js.
+ * `createEngine()` was given. Every zip-backed source is inflated through the
+ * SPEC §10.1 guards and re-encoded *before* it reaches foliate-js's vendored
+ * zip.js.
  */
 
 import type { BookSource, RemoteBookSource } from "../types.js";
-import { type ArchiveLimits, scanArchive } from "../zip/index.js";
+import {
+  type ArchiveLimits,
+  openArchive,
+  repackArchive,
+} from "../zip/index.js";
 
 /** MIME types `FoliateHost` claims (SPEC §5.1). */
 export const FOLIATE_MIME_EXTENSIONS: Readonly<Record<string, string>> = {
@@ -65,6 +70,15 @@ export async function readSourceBytes(source: BookSource): Promise<Uint8Array> {
  * Turn a {@link BookSource} into a `File` foliate-js can dispatch on, after
  * running the §10.1 archive guards over any zip-backed source.
  *
+ * A zip is not merely *checked* here, it is **replaced**. Checking the central
+ * directory bounds only what the archive admits to; the bytes still reach
+ * foliate-js's vendored zip.js, which inflates them later with no cap of its
+ * own, so an archive under-reporting its uncompressed sizes would sail past the
+ * §10.1 limits on the one path that actually decompresses. Instead the archive
+ * is inflated through {@link openArchive} — which counts real output bytes and
+ * refuses implausible ratios — and re-encoded stored by {@link repackArchive},
+ * so what zip.js receives has nothing left to inflate.
+ *
  * @throws {ArchiveError} when the archive trips a guard.
  */
 export async function toFoliateFile(
@@ -73,13 +87,17 @@ export async function toFoliateFile(
   archiveLimits?: Partial<ArchiveLimits>,
 ): Promise<File> {
   const bytes = await readSourceBytes(source);
-  if (looksLikeZip(bytes)) scanArchive(bytes, archiveLimits);
-
   const existingName = source instanceof File ? source.name : undefined;
   const extension = FOLIATE_MIME_EXTENSIONS[mime] ?? "epub";
   const name = existingName?.includes(".") ? existingName : `book.${extension}`;
+
   // Re-wrap unconditionally: a caller-supplied File may carry a name/type pair
   // that disagrees with the MIME `createEngine()` was told to honour.
+  if (looksLikeZip(bytes)) {
+    // Already a standalone buffer of exactly the right length.
+    const repacked = repackArchive(openArchive(bytes, archiveLimits));
+    return new File([repacked.buffer], name, { type: mime });
+  }
   const bufferSource = bytes.buffer.slice(
     bytes.byteOffset,
     bytes.byteOffset + bytes.byteLength,

@@ -86,5 +86,7 @@ export {
   isDirectoryEntry,
   isSafeEntryPath,
   openArchive,
+  RATIO_FLOOR_BYTES,
+  repackArchive,
   scanArchive,
 } from "./zip/index.js";

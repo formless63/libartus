@@ -30,6 +30,8 @@ import {
 import { CSP_PROBE_COUNT_PATH } from "./support/csp-probe.js";
 import {
   CANARY_GLOBAL,
+  decoyHeadEpub,
+  headlessChapterEpub,
   remoteImageEpub,
   remoteImageUrl,
   scriptCanaryEpub,
@@ -163,6 +165,46 @@ describe("SPEC §5.2 — the CSP in the parsed content document", () => {
       ).toBeGreaterThan(metaIndex);
     } finally {
       await r.dispose();
+    }
+  });
+
+  it("stays first in head for a book that plants decoy heads", async () => {
+    const r = await openReader(decoyHeadEpub());
+    try {
+      const doc = requireContentDocument(r.host);
+      const source = await (await fetch(doc.URL)).text();
+      const parsed = new DOMParser().parseFromString(
+        source,
+        "application/xhtml+xml",
+      );
+      expect(parsed.querySelector("parsererror")).toBeNull();
+
+      const first = parsed.head.firstElementChild;
+      expect(first?.tagName.toLowerCase()).toBe("meta");
+      expect(first?.getAttribute("content")).toBe(LOCAL_ONLY_CSP);
+      expect(parsed.querySelectorAll(CSP_SELECTOR).length).toBe(1);
+
+      // The decoys are still there, untouched, and carry nothing.
+      const decoy = parsed.getElementById("d-decoy");
+      expect(decoy?.closest("body")).not.toBeNull();
+      expect(decoy?.children.length).toBe(0);
+      expect(doc.body.textContent).toContain("[1.1] decoy chapter");
+    } finally {
+      await r.dispose();
+    }
+  }, 30000);
+
+  it("refuses a section that has no head to hold the policy", async () => {
+    const host = new FoliateHost({ mime: EPUB_MIME });
+    await host.open(headlessChapterEpub());
+    try {
+      // The book parses; the *section* is what fails, and it fails before any
+      // URL reaches a renderer.
+      await expect(host.book?.sections[0]?.load?.()).rejects.toThrowError(
+        /cannot inject CSP/,
+      );
+    } finally {
+      await host.close();
     }
   });
 

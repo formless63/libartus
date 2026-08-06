@@ -124,6 +124,37 @@ export function scriptCanaryEpub(): Uint8Array<ArrayBuffer> {
 }
 
 /**
+ * A book that tries to steer the CSP injection out of `<head>` (M1-8 finding 1).
+ *
+ * Two decoys, both of which the old regex-based injection took: a `<head>`
+ * inside a leading comment, which matched before the real one, and a `<head/>`
+ * in the `<body>`, which the self-closing branch matched anywhere. Either
+ * placed the meta somewhere an `http-equiv` CSP is ignored — so the book would
+ * have rendered with no policy at all.
+ */
+export function decoyHeadEpub(): Uint8Array<ArrayBuffer> {
+  return buildEpub([
+    `<?xml version="1.0" encoding="utf-8"?>
+<!-- <head> a comment that opens a head -->
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head><title>Decoy</title></head>
+<body><p id="d-1">[1.1] decoy chapter</p><head id="d-decoy"/><p id="d-2">[1.2] tail</p></body>
+</html>`,
+  ]);
+}
+
+/**
+ * A book with an XHTML spine item that has no `<head>` at all. There is nowhere
+ * for a meta-delivered policy to live, so the section must be refused.
+ */
+export function headlessChapterEpub(): Uint8Array<ArrayBuffer> {
+  return buildEpub([
+    `<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><body><p id="h-1">[1.1] no head</p></body></html>`,
+  ]);
+}
+
+/**
  * A book whose markup references a remote image. The engine never rewrites an
  * absolute URL to `blob:`, so stopping the fetch is the CSP's job alone.
  */

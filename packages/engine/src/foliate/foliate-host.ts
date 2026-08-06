@@ -8,8 +8,9 @@
  *  - a **render layer** (`attach`) that mounts foliate-js's `<foliate-view>`
  *    and needs a real layout engine.
  *
- * All four SPEC §5.2 invariants are enforced here: archives are validated
- * before foliate-js's vendored unzipper sees them (`open`), section documents
+ * All four SPEC §5.2 invariants are enforced here: archives are inflated under
+ * the §10.1 guards and re-encoded stored, so foliate-js's vendored unzipper is
+ * handed something with nothing left to inflate (`open`), section documents
  * are re-published as policy-carrying `blob:` URLs (`open`, via
  * {@link guardBookResources}), and the content iframe is pinned to
  * `sandbox="allow-same-origin"` (`attach`, via {@link installSandboxGuard}).

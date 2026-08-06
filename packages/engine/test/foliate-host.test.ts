@@ -8,12 +8,14 @@
  * note at the bottom of this file.
  */
 
+import { unzipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createEngine } from "../src/create-engine.js";
 import { EngineNotReadyError, UnsupportedFormatError } from "../src/errors.js";
 import { FoliateHost } from "../src/foliate/foliate-host.js";
 import { compareCfi, isCfi } from "../src/foliate/locator.js";
-import { ArchiveError } from "../src/zip/index.js";
+import { toFoliateFile } from "../src/foliate/source.js";
+import { ArchiveError, scanArchive } from "../src/zip/index.js";
 import { type DomHandle, installDom } from "./dom.js";
 import {
   CBZ_MIME,
@@ -22,6 +24,7 @@ import {
   MINIMAL_EPUB,
   SYNTHETIC_PANELS_CBZ,
 } from "./fixtures.js";
+import { compressibleBytes, underReportingZip } from "./hostile-zip.js";
 
 let dom: DomHandle;
 
@@ -141,6 +144,71 @@ describe("FoliateHost.open on fixtures/minimal.epub", () => {
       "p6.png",
     ]);
     await host.close();
+  });
+});
+
+/**
+ * M1-8 finding 2: the EPUB/CBZ path is the only one that actually decompresses,
+ * and it decompresses inside foliate-js's vendored zip.js, which has no caps.
+ * Checking the central directory therefore bounded nothing an attacker could
+ * not simply lie about — so the archive is now inflated under the guards and
+ * re-encoded before foliate is handed anything.
+ */
+describe("toFoliateFile — §10.1 caps on the path that decompresses", () => {
+  const bombEpub = (): Uint8Array<ArrayBuffer> =>
+    underReportingZip(
+      {
+        mimetype: new TextEncoder().encode("application/epub+zip"),
+        "OEBPS/pad.bin": compressibleBytes(8 * 1_048_576),
+      },
+      { "OEBPS/pad.bin": 32 },
+    );
+
+  it("refuses an archive that under-reports its uncompressed sizes", async () => {
+    const host = new FoliateHost({ mime: EPUB_MIME });
+
+    await expect(host.open(bombEpub())).rejects.toThrowError(
+      expect.objectContaining({ code: "ratio-cap" }),
+    );
+  });
+
+  it("still refuses it when only the byte cap is in play", async () => {
+    await expect(
+      toFoliateFile(bombEpub(), EPUB_MIME, {
+        maxTotalBytes: 1_048_576,
+        maxCompressionRatio: 1e9,
+      }),
+    ).rejects.toThrowError(expect.objectContaining({ code: "size-cap" }));
+  });
+
+  it("hands foliate-js a stored archive, so there is nothing left to inflate", async () => {
+    const file = await toFoliateFile(
+      await fixtureBytes(MINIMAL_EPUB),
+      EPUB_MIME,
+    );
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const entries = unzipSync(bytes);
+
+    // Every declared size is a size we counted, and every entry is stored.
+    for (const entry of scanArchive(bytes)) {
+      expect(entries[entry.name]?.length).toBe(entry.size);
+    }
+    expect(new TextDecoder().decode(entries["mimetype"])).toBe(
+      "application/epub+zip",
+    );
+    // Deflated input, stored output: the repack really happened.
+    expect(bytes.length).toBeGreaterThan(
+      (await fixtureBytes(MINIMAL_EPUB)).length,
+    );
+  });
+
+  it("leaves a non-zip payload alone", async () => {
+    const mobi = new Uint8Array([0x00, 0x01, 0x02, 0x03, 0x04]);
+
+    const file = await toFoliateFile(mobi, "application/x-mobipocket-ebook");
+
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(mobi);
+    expect(file.name).toBe("book.mobi");
   });
 });
 

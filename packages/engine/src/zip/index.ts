@@ -2,6 +2,7 @@ export {
   type Archive,
   type ArchiveEntry,
   openArchive,
+  repackArchive,
   scanArchive,
 } from "./archive.js";
 export {
@@ -13,4 +14,5 @@ export {
   DEFAULT_ARCHIVE_LIMITS,
   isDirectoryEntry,
   isSafeEntryPath,
+  RATIO_FLOOR_BYTES,
 } from "./guards.js";
