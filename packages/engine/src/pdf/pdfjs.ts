@@ -16,17 +16,52 @@ export type PdfjsModule = typeof import("pdfjs-dist/legacy/build/pdf.mjs");
 let modulePromise: Promise<PdfjsModule> | null = null;
 
 /**
- * Load pdf.js, picking the build that can run here.
+ * Where pdf.js's worker lives, or `null` when this environment has no workers.
  *
- * `DOMMatrix` is the marker: the modern build dereferences it while evaluating
- * its canvas module, so its absence (Node, jsdom, some worker contexts) means
- * the legacy build is the only one that will even import.
+ * pdf.js will not open anything until it knows: in Node it detects the platform
+ * and parses on the main thread, but in a browser `getDocument()` throws
+ * `No "GlobalWorkerOptions.workerSrc" specified` — and a browser is every
+ * environment the app actually ships to (SPEC §2). Node-only tests never see
+ * this, which is exactly why `test/browser/pdf.browser.test.ts` exists.
+ *
+ * `new URL(specifier, import.meta.url)` is the form bundlers recognise and
+ * rewrite to the emitted worker chunk, so there is no build-time path string
+ * here to get wrong and nothing framework-specific in the source. pdf.js
+ * constructs a fresh module worker per document from it — `workerPort` would
+ * hand every document the same port instead.
+ */
+function resolveWorkerSrc(): string | null {
+  if (typeof Worker === "undefined") return null;
+  try {
+    return new URL("pdfjs-dist/build/pdf.worker.mjs", import.meta.url).href;
+  } catch {
+    // No bundler rewrote it and the specifier is not a valid relative URL.
+    return null;
+  }
+}
+
+/**
+ * Load pdf.js, picking the build that can run here and pointing it at its
+ * worker.
+ *
+ * `DOMMatrix` is the marker for the build: the modern one dereferences it while
+ * evaluating its canvas module, so its absence (Node, jsdom, some worker
+ * contexts) means the legacy build is the only one that will even import.
  */
 export function loadPdfjs(): Promise<PdfjsModule> {
-  modulePromise ??=
+  modulePromise ??= (
     typeof globalThis.DOMMatrix === "undefined"
       ? import("pdfjs-dist/legacy/build/pdf.mjs")
-      : (import("pdfjs-dist") as unknown as Promise<PdfjsModule>);
+      : (import("pdfjs-dist") as unknown as Promise<PdfjsModule>)
+  ).then((module) => {
+    // Never clobber a caller's own choice, nor the path pdf.js sets for itself
+    // under Node (where it disables the worker outright).
+    if (!module.GlobalWorkerOptions.workerSrc) {
+      const src = resolveWorkerSrc();
+      if (src) module.GlobalWorkerOptions.workerSrc = src;
+    }
+    return module;
+  });
   return modulePromise;
 }
 

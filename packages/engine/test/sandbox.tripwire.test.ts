@@ -479,26 +479,29 @@ describe("SPEC §5.2 — foliate-js still builds iframes the way the guard assum
 });
 
 /*
- * OPEN — what this file cannot cover, and what still needs a browser runner:
+ * What this file cannot cover, and where it is covered instead.
  *
- *  - The *rendered* iframe. jsdom has no layout engine and does not upgrade
- *    foliate's custom elements (`view.open()` fails at `renderer.open`), so no
- *    test here drives a real pagination pass. What is asserted instead is the
- *    configuration layer plus a replay of foliate's exact construction
- *    sequence, and a source-drift check on foliate itself. A Playwright/WebKit
- *    run should assert, against a real render of fixtures/minimal.epub:
- *      (a) `renderer.shadowRoot` is closed, so read the attribute via a
- *          host-side hook or CDP: sandbox === "allow-same-origin";
- *      (b) the content document's first head child is the CSP meta;
- *      (c) a book with an inline <script> does not execute (a canary global
- *          stays unset) and a remote <img> is blocked with a CSP violation.
- *  - CSP enforcement itself is a browser behaviour: jsdom parses the meta but
- *    does not apply it, so "the policy blocks X" is asserted nowhere yet.
+ * CLOSED by `test/browser/sandbox.browser.test.ts` (Chromium, `pnpm
+ * test:browser`) — jsdom has no layout engine, does not upgrade foliate's
+ * custom elements, and parses the CSP `<meta>` without applying it, so all of
+ * the following are assertable only in a real browser:
+ *  - the *rendered* iframe's sandbox attribute, read back out of foliate's
+ *    closed shadow root via `contentDocument.defaultView.frameElement`;
+ *  - the CSP being the first head child of the document Chromium actually
+ *    parsed (in the live DOM it is second, because foliate prepends a <style>
+ *    of its own after load — harmless, since a meta CSP is applied at parse
+ *    time and cannot be changed by later DOM moves);
+ *  - enforcement: a book carrying inline/external/event-handler/SVG script
+ *    executes none of it, and a remote <img> is refused before it becomes a
+ *    request (counted at the test server, not inferred from timing).
+ *
+ * STILL OPEN:
  *  - SVG-spine fixed-layout EPUBs fail closed (no <head> to hold the meta).
  *    Serving content through a service worker with real CSP headers is the fix
  *    if a real book ever hits it.
  *  - Re-publishing a section reads the original through `fetch(blob:…)`, which
  *    the *app page's* own CSP governs. Whatever policy apps/web ships (SPEC
  *    §11.1 already sets COOP/COEP headers) must keep `connect-src blob:`, or
- *    every section load fails closed.
+ *    every section load fails closed. It must also permit the pdf.js worker
+ *    (`worker-src 'self' blob:`) — see `src/pdf/pdfjs.ts`.
  */

@@ -55,6 +55,38 @@ import { toFoliateFile } from "./source.js";
 const SIZE_PER_LOCATION = 1500;
 const SIZE_PER_TIME_UNIT = 1600;
 
+/** Upper bound on {@link drainAnimationFrame}; a hidden tab never paints. */
+const FRAME_DRAIN_TIMEOUT_MS = 100;
+
+/**
+ * Wait for one animation frame in `window`, or give up.
+ *
+ * Every section load leaves work queued in foliate-js's paginator that it will
+ * run on the next frame (`setStyles` → `requestAnimationFrame(() =>
+ * this.#replaceBackground(this.#view.docBackground, …))`, paginator.js:1147),
+ * and that callback dereferences the very field `destroy()` nulls out. Tearing
+ * a reader down inside that window therefore throws from foliate's own frame
+ * callback — asynchronously, so no `try`/`catch` around `close()` can see it,
+ * and in an app it surfaces as an unhandled `TypeError` on every close-soon-
+ * after-open (route change, reopening a book, closing during a page turn).
+ *
+ * Letting the queued frame run before teardown is the whole fix: callbacks run
+ * in registration order, so once ours fires foliate's has already completed
+ * against a live view. Bounded by a timer so a backgrounded tab cannot hang
+ * `close()`, and skipped entirely where there is no frame loop (jsdom).
+ */
+function drainAnimationFrame(window: Window | null | undefined): Promise<void> {
+  const request = window?.requestAnimationFrame;
+  if (!window || typeof request !== "function") return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const timer = window.setTimeout(resolve, FRAME_DRAIN_TIMEOUT_MS);
+    request.call(window, () => {
+      window.clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
 /** Shape of foliate-js's `relocate` CustomEvent detail. */
 interface FoliateRelocation extends SectionProgressValue {
   readonly cfi?: string;
@@ -129,6 +161,20 @@ export class FoliateHost implements EngineHost {
   /** Parsed book model, or `null` before `open()`. */
   get book(): FoliateBook | null {
     return this.#book;
+  }
+
+  /**
+   * The content document currently rendered in the sandboxed iframe, or `null`
+   * when nothing is attached.
+   *
+   * foliate-js mounts its renderer in a **closed** shadow root, so this is the
+   * only handle the host side has on rendered content — and it is the one the
+   * SPEC §5.2 tripwire needs, since `document.defaultView.frameElement` walks
+   * back out to the iframe element itself (same-origin, by design). It is also
+   * where the M1-7 highlight overlay will hang.
+   */
+  get contentDocument(): Document | null {
+    return this.#view?.renderer.getContents()[0]?.doc ?? null;
   }
 
   /** Current flow. Survives `open()`/`close()` so user preference is sticky. */
@@ -224,6 +270,7 @@ export class FoliateHost implements EngineHost {
       if (view) {
         view.removeEventListener("relocate", this.#handleRelocate);
         view.removeEventListener("external-link", this.#handleExternalLink);
+        await drainAnimationFrame(view.ownerDocument.defaultView);
         view.close();
         view.remove();
       }

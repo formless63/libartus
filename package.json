@@ -9,15 +9,19 @@
     "dev": "pnpm --filter @endpaper/web dev",
     "build": "pnpm -r build",
     "test": "vitest run --reporter=dot",
+    "test:browser": "vitest run --config vitest.browser.config.ts --reporter=dot",
     "typecheck": "tsc -b",
     "lint": "biome check .",
     "licenses:check": "bash scripts/licenses-check.sh",
     "licenses:emit": "license-checker-rseidelsohn --production --json --out packages/ui/src/generated/licenses.json",
-    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm licenses:check"
+    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:browser && pnpm licenses:check"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.7",
+    "@vitest/browser": "4.1.10",
+    "@vitest/browser-playwright": "4.1.10",
     "license-checker-rseidelsohn": "^5.0.1",
+    "playwright": "^1.62.1",
     "typescript": "^7.0.2",
     "vitest": "^4.1.10"
   }

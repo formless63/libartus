@@ -21,6 +21,9 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # `pnpm check` runs `pnpm test:browser`, which renders the engine in a
+      # real browser (vitest browser mode + playwright).
+      - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm check
 
   osv-scan:

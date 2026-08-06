@@ -306,9 +306,8 @@ describe("FoliateHost event subscription (SPEC §5.1)", () => {
 
 /*
  * Gap: foliate-js's renderer needs a real layout engine, so `FoliateHost.attach()`
- * — and therefore renderer-emitted relocate events, `next`/`prev`, and
- * search/annotation overlays — cannot be asserted under jsdom. Verifying those
- * needs a browser runner. The SPEC §5.2 half of that gap is closed as far as it
- * can be headlessly: see `sandbox.tripwire.test.ts`, which pins the sandbox
- * attribute and the injected CSP at the layer that configures them.
+ * — and therefore renderer-emitted relocate events, `next`/`prev`, and both
+ * flows — cannot be asserted under jsdom. That half now runs in Chromium:
+ * `test/browser/render.browser.test.ts` (`pnpm test:browser`). Search and
+ * annotation overlays remain unasserted anywhere until M1-7 implements them.
  */
