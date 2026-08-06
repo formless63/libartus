@@ -1,6 +1,39 @@
+import type { ServerResponse } from "node:http";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { applyCrossOriginIsolation } from "./src/lib/crossOriginIsolation.js";
+
+/**
+ * Sends COOP/COEP (`same-origin` + `require-corp`) on every dev- and
+ * preview-server response so the SPA is cross-origin isolated and OPFS SQLite
+ * (`opfsExec`, SPEC §7.2) works locally — the header pair, why it is required,
+ * and why it does not regress the §5.2 blob: reader are documented on
+ * `applyCrossOriginIsolation` and in `apps/web/README.md`.
+ *
+ * These are HTTP response headers, orthogonal to `appContentSecurityPolicy()`
+ * below (a `<meta>` CSP); the two compose. Build output carries no headers
+ * (that is nginx's job in production, SPEC §11.1); only the servers need this.
+ */
+function crossOriginIsolation(): Plugin {
+  const middleware = (
+    _req: unknown,
+    res: ServerResponse,
+    next: () => void,
+  ): void => {
+    applyCrossOriginIsolation(res);
+    next();
+  };
+  return {
+    name: "endpaper:cross-origin-isolation",
+    configureServer(server) {
+      server.middlewares.use(middleware);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(middleware);
+    },
+  };
+}
 
 /**
  * App-page CSP (SPEC §5.2/§10 follow-up, recorded in M1-2/M1-9 notes —
@@ -81,5 +114,10 @@ function appContentSecurityPolicy(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [tailwindcss(), react(), appContentSecurityPolicy()],
+  plugins: [
+    tailwindcss(),
+    react(),
+    appContentSecurityPolicy(),
+    crossOriginIsolation(),
+  ],
 });
