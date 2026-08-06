@@ -1,0 +1,61 @@
+{
+  "metadata": {
+    "title": { "en": "Bargain Bin", "fr": "Bac à bonnes affaires" },
+    "identifier": "urn:uuid:messy-opds2"
+  },
+  "links": [
+    { "rel": ["self"], "href": "/opds2/messy", "type": "application/opds+json" }
+  ],
+  "groups": [
+    {
+      "metadata": { "title": "Browse" },
+      "navigation": [
+        {
+          "href": "/opds2/messy/all",
+          "title": "Everything",
+          "rel": ["subsection", "collection"]
+        }
+      ]
+    },
+    {
+      "metadata": { "title": "Featured" },
+      "publications": [
+        {
+          "metadata": {
+            "title": { "en": "The Quoted Life (Annotated)" },
+            "identifier": "urn:uuid:messy-3",
+            "author": "A. N. Onymous",
+            "belongsTo": { "series": "Onymous Collected" }
+          },
+          "links": [
+            {
+              "rel": "http://opds-spec.org/acquisition",
+              "href": "/promo/messy-3.epub",
+              "type": "application/epub+zip"
+            },
+            { "rel": "x-vendor:special-offer", "href": "/promo/messy-3-offer" }
+          ]
+        },
+        {
+          "metadata": {
+            "title": "No Author Bundle",
+            "identifier": "urn:uuid:messy-4",
+            "belongsTo": { "series": [{ "name": "Bundles", "position": 5 }] }
+          },
+          "links": [
+            {
+              "rel": "http://opds-spec.org/image",
+              "href": "/covers/messy-4.jpg",
+              "type": "image/jpeg"
+            },
+            {
+              "rel": "http://opds-spec.org/acquisition/open-access",
+              "href": "/promo/messy-4.epub",
+              "type": "application/epub+zip"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 export { OpdsHttpError, OpdsParseError } from "./errors.js";
-export { basicAuthHeader, fetchOpdsFeed } from "./http.js";
+export { basicAuthHeader, fetchOpdsFeed, withAuthorization } from "./http.js";
 export { parseOpdsFeed } from "./parse.js";
 export {
   OPDS_ACQUISITION_REL_PREFIX,

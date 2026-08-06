@@ -18,6 +18,21 @@ export function basicAuthHeader(username: string, password: string): string {
 }
 
 /**
+ * Returns a copy of `init` with `Authorization` set — never mutating the
+ * caller's object. Credentials pass through as an opaque header value only,
+ * never logged or persisted here (SPEC §10.2, D1: creds are injected by the
+ * caller, not stored by connectors).
+ */
+export function withAuthorization(
+  init: RequestInit | undefined,
+  authorization: string,
+): RequestInit {
+  const headers = new Headers(init?.headers);
+  headers.set("Authorization", authorization);
+  return { ...init, headers };
+}
+
+/**
  * Fetches `url` via the injected `HttpClient` and parses the response body as an OPDS feed.
  * Throws `OpdsHttpError` on a non-2xx response, `OpdsParseError` on unparsable XML.
  */

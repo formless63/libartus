@@ -14,6 +14,7 @@
     "typecheck": "tsc -b",
     "lint": "biome check .",
     "depcruise": "depcruise packages apps --config .dependency-cruiser.cjs",
+    "gen:kavita": "pnpm --filter @endpaper/connectors exec openapi-typescript ${KAVITA_OPENAPI_URL:-http://localhost:5000/swagger/v1/swagger.json} -o src/kavita/generated/kavita-api.ts",
     "licenses:check": "bash scripts/licenses-check.sh",
     "licenses:emit": "license-checker-rseidelsohn --production --json --out packages/ui/src/generated/licenses.json",
     "check": "pnpm typecheck && pnpm lint && pnpm depcruise && pnpm test && pnpm test:browser && pnpm licenses:check"

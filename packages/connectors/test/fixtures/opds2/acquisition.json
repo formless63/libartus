@@ -1,0 +1,91 @@
+{
+  "metadata": {
+    "title": "Fiction",
+    "identifier": "urn:uuid:fiction-page-2",
+    "numberOfItems": 3
+  },
+  "links": [
+    {
+      "rel": "self",
+      "href": "/opds2/fiction?page=2",
+      "type": "application/opds+json"
+    },
+    {
+      "rel": "first",
+      "href": "/opds2/fiction?page=1",
+      "type": "application/opds+json"
+    },
+    {
+      "rel": "previous",
+      "href": "/opds2/fiction?page=1",
+      "type": "application/opds+json"
+    },
+    {
+      "rel": "next",
+      "href": "/opds2/fiction?page=3",
+      "type": "application/opds+json"
+    },
+    {
+      "rel": "last",
+      "href": "/opds2/fiction?page=3",
+      "type": "application/opds+json"
+    }
+  ],
+  "publications": [
+    {
+      "metadata": {
+        "@type": "http://schema.org/Book",
+        "title": "Pride and Prejudice",
+        "identifier": "urn:isbn:9780000000001",
+        "author": { "name": "Jane Austen" },
+        "belongsTo": { "series": { "name": "Austen Classics", "position": 2 } }
+      },
+      "links": [
+        {
+          "rel": "http://opds-spec.org/acquisition/open-access",
+          "href": "/download/pride.epub",
+          "type": "application/epub+zip"
+        }
+      ],
+      "images": [
+        { "href": "/covers/pride.jpg", "type": "image/jpeg", "height": 1400 },
+        {
+          "href": "/covers/pride-thumb.jpg",
+          "type": "image/jpeg",
+          "height": 400
+        }
+      ]
+    },
+    {
+      "metadata": {
+        "title": "The Time Machine",
+        "identifier": "urn:isbn:9780000000002",
+        "author": ["H. G. Wells", { "name": "An Editor" }]
+      },
+      "links": [
+        {
+          "rel": "http://opds-spec.org/acquisition/borrow",
+          "href": "/borrow/time-machine",
+          "type": "application/epub+zip"
+        }
+      ]
+    },
+    {
+      "metadata": {
+        "title": "Amazing Comic #1",
+        "identifier": "urn:uuid:comic-1",
+        "author": "Various"
+      },
+      "links": [
+        {
+          "rel": "http://vaemendis.net/opds-pse/stream",
+          "href": "/comics/1/page/{pageNumber}",
+          "type": "image/jpeg",
+          "templated": true,
+          "properties": { "count": 24 }
+        }
+      ],
+      "images": [{ "href": "/covers/comic-1.jpg", "type": "image/jpeg" }]
+    }
+  ]
+}

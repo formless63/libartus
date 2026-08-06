@@ -1,0 +1,20 @@
+[
+  {
+    "id": 10,
+    "name": "The Time Machine",
+    "libraryId": 1,
+    "libraryName": "Books",
+    "format": 3,
+    "pages": 120,
+    "pagesRead": 40
+  },
+  {
+    "id": 11,
+    "name": "Amazing Comic",
+    "libraryId": 2,
+    "libraryName": "Comics",
+    "format": 1,
+    "pages": 24,
+    "pagesRead": 3
+  }
+]

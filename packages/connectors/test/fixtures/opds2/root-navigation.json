@@ -1,0 +1,34 @@
+{
+  "metadata": {
+    "title": "Endpaper Test Library — OPDS 2.0 Root",
+    "identifier": "urn:uuid:2853ba30-3e92-4102-b0af-9ecc84d6a234"
+  },
+  "links": [
+    { "rel": "self", "href": "/opds2/root", "type": "application/opds+json" },
+    {
+      "rel": "search",
+      "href": "/opds2/search{?query}",
+      "type": "application/opds+json",
+      "templated": true
+    }
+  ],
+  "navigation": [
+    {
+      "href": "/opds2/fiction",
+      "title": "Fiction",
+      "type": "application/opds+json",
+      "rel": "subsection"
+    },
+    {
+      "href": "/opds2/nonfiction",
+      "title": "Non-Fiction",
+      "type": "application/opds+json",
+      "rel": "subsection"
+    },
+    {
+      "href": "/opds2/new",
+      "title": "New Arrivals",
+      "type": "application/opds+json"
+    }
+  ]
+}

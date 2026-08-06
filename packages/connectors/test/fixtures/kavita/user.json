@@ -1,0 +1,9 @@
+{
+  "username": "endpaper-test",
+  "email": "test@example.invalid",
+  "token": "eyJhbGciOiJIUzI1NiJ9.TEST.JWT",
+  "refreshToken": "refresh-abc",
+  "apiKey": "AAAA-BBBB-CCCC-DDDD",
+  "kavitaVersion": "0.9.0.2",
+  "roles": ["Admin"]
+}

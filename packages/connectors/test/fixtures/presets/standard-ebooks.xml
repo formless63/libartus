@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Representative Standard Ebooks OPDS 1.2 feed. The live feed sits entirely
+     behind HTTP Basic (verified 2026-08-06: an unauthenticated GET of
+     https://standardebooks.org/feeds/opds returns 401 with
+     WWW-Authenticate: Basic realm="Enter your Patrons Circle email address and
+     leave the password empty."), so this fixture mirrors SE's documented OPDS
+     shape rather than a recorded body. Structure is standard OPDS 1.2. -->
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:schema="http://schema.org">
+<id>https://standardebooks.org/feeds/opds/all</id>
+<updated>2026-08-06T00:00:00Z</updated>
+<title>Standard Ebooks — All Ebooks</title>
+<author><name>Standard Ebooks</name><uri>https://standardebooks.org</uri></author>
+<link rel="self" type="application/atom+xml;profile=opds-catalog;kind=acquisition" href="/feeds/opds/all"/>
+<link rel="start" type="application/atom+xml;profile=opds-catalog;kind=navigation" href="/feeds/opds"/>
+<entry>
+<id>https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice</id>
+<title>Pride and Prejudice</title>
+<updated>2020-01-01T00:00:00Z</updated>
+<author><name>Jane Austen</name></author>
+<dcterms:language>en-GB</dcterms:language>
+<dcterms:publisher>Standard Ebooks</dcterms:publisher>
+<category scheme="http://www.bisg.org/standards/bisac_subject/index.html" term="FIC004000" label="Fiction"/>
+<link rel="http://opds-spec.org/image" type="image/jpeg" href="/images/covers/jane-austen_pride-and-prejudice-cover.jpg"/>
+<link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" href="/images/covers/jane-austen_pride-and-prejudice-cover-thumb.jpg"/>
+<link rel="http://opds-spec.org/acquisition/open-access" type="application/epub+zip" href="/ebooks/jane-austen/pride-and-prejudice/downloads/jane-austen_pride-and-prejudice.epub"/>
+</entry>
+<entry>
+<id>https://standardebooks.org/ebooks/h-g-wells/the-time-machine</id>
+<title>The Time Machine</title>
+<updated>2019-05-01T00:00:00Z</updated>
+<author><name>H. G. Wells</name></author>
+<dcterms:language>en-GB</dcterms:language>
+<link rel="http://opds-spec.org/image" type="image/jpeg" href="/images/covers/h-g-wells_the-time-machine-cover.jpg"/>
+<link rel="http://opds-spec.org/acquisition/open-access" type="application/epub+zip" href="/ebooks/h-g-wells/the-time-machine/downloads/h-g-wells_the-time-machine.epub"/>
+</entry>
+</feed>

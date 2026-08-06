@@ -1,0 +1,20 @@
+{
+  "id": 500,
+  "range": "1",
+  "title": "1",
+  "titleName": "The Journey Begins",
+  "pages": 24,
+  "pagesRead": 3,
+  "volumeId": 300,
+  "writers": [{ "id": 7, "name": "H. G. Wells" }],
+  "files": [
+    {
+      "id": 900,
+      "filePath": "/library/comics/amazing-comic-1.cbz",
+      "pages": 24,
+      "bytes": 10485760,
+      "extension": ".cbz",
+      "format": 3
+    }
+  ]
+}
