@@ -47,6 +47,14 @@ export interface ComicLoader {
    * streamed page panelises identically to the same page out of a CBZ.
    */
   pageBytes(index: number): Promise<Uint8Array>;
+  /**
+   * Stop the read-ahead. After a `loadBlob` fetch settles it kicks off a
+   * background prefetch of the following page (see {@link providerComicLoader});
+   * once the host is torn down (`FoliateHost.close`) that read-ahead is waste at
+   * best and a continuation surviving teardown at worst, so `dispose` latches it
+   * off. Idempotent; in-flight fetches are left to settle into the cache.
+   */
+  dispose(): void;
 }
 
 /** A validated page: its bytes and the image MIME type they were sniffed as. */
@@ -243,8 +251,10 @@ export function providerComicLoader(
     return pending;
   };
 
+  let disposed = false;
+
   const prefetch = (index: number): void => {
-    if (index < 0 || index >= count || cache.has(index)) return;
+    if (disposed || index < 0 || index >= count || cache.has(index)) return;
     // Fire-and-forget: the cache holds the promise for a later real load; this
     // handle only needs its rejection swallowed so it is not "unhandled".
     void fetchValidated(index).catch(() => {});
@@ -254,6 +264,9 @@ export function providerComicLoader(
     entries: names.map((filename) => ({ filename })),
     getSize: () => NOMINAL_PAGE_SIZE,
     getComment: () => Promise.resolve(null),
+    dispose(): void {
+      disposed = true;
+    },
     pageBytes(index: number): Promise<Uint8Array> {
       if (index < 0 || index >= count) {
         return Promise.reject(

@@ -95,6 +95,24 @@ describe("providerComicLoader — lazy fetch and prefetch", () => {
     expect(provider.fetched).toEqual([last]);
   });
 
+  it("stops prefetching once disposed (M2-15b teardown)", async () => {
+    const provider = fakeProvider();
+    const loader = providerComicLoader(provider);
+
+    // FoliateHost.close() disposes the loader; a page load resolving after that
+    // must not kick off its N+1 read-ahead — that fetch is a continuation
+    // surviving teardown.
+    loader.dispose();
+    await loader.loadBlob(entryName(loader, 2));
+    expect(provider.fetched).toEqual([2]);
+
+    // Idempotent, and it only latches prefetch off — an explicit load still
+    // serves the page it was asked for.
+    loader.dispose();
+    expect(await loader.loadBlob(entryName(loader, 4))).not.toBeNull();
+    expect(provider.fetched).toEqual([2, 4]);
+  });
+
   it("returns null for an unknown entry name without fetching", async () => {
     const provider = fakeProvider();
     const loader = providerComicLoader(provider);

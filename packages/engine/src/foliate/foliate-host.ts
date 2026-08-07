@@ -65,6 +65,7 @@ import {
   looksLikeZip,
   toFoliateFile,
 } from "./source.js";
+import { installFoliateRelayoutGuard } from "./teardown-guard.js";
 
 /** foliate-js progress weighting: bytes per location / per minute of reading. */
 const SIZE_PER_LOCATION = 1500;
@@ -198,11 +199,25 @@ export class FoliateHost implements EngineHost, PanelHost {
   #releaseResourceGuard: (() => void) | null = null;
   #releaseSandboxGuard: (() => void) | null = null;
   /**
-   * The most recent navigation still potentially in flight. `close()` waits on
-   * it so foliate's post-load frame work runs against a live view, not one it
+   * Every navigation still potentially in flight. `close()` waits on **all** of
+   * them so foliate's post-load frame work runs against a live view, not one it
    * is about to null (see {@link drainAnimationFrame}, {@link close}).
+   *
+   * A set, not a single slot: a second navigation issued before the first
+   * settles (a locked-out `next()` resolving instantly, a panel-driven page
+   * turn, `goTo` mid-turn) must not *replace* the reference to the first, or the
+   * first — still loading, still about to queue a paginator frame — becomes
+   * untracked and `close()` tears down beneath it. Entries self-remove on settle.
    */
-  #navigation: Promise<unknown> = Promise.resolve();
+  readonly #pending = new Set<Promise<unknown>>();
+  /**
+   * Latched by {@link close}. Every async continuation the host owns — panel
+   * emit/turn callbacks, panel/appearance methods, `next`/`prev`/`goTo` — checks
+   * it and bails, so nothing the host queued can act on a torn-down renderer.
+   */
+  #disposed = false;
+  /** The in-flight (or completed) teardown, so `close()` is idempotent. */
+  #teardown: Promise<void> | null = null;
 
   constructor(options: FoliateHostOptions) {
     this.#options = options;
@@ -256,6 +271,10 @@ export class FoliateHost implements EngineHost, PanelHost {
   }
 
   async open(source: BookSource): Promise<BookHandle> {
+    // Revive a host that was previously closed: `open` is the start of a fresh
+    // lifecycle, so the disposed latch and its one-shot teardown reset here.
+    this.#disposed = false;
+    this.#teardown = null;
     // A streamed comic (SPEC §6.4) has no downloadable file; it is built into
     // the same fixed-layout comic book from a lazy page provider. Every other
     // source is read whole and handed to foliate's format sniffing.
@@ -363,10 +382,18 @@ export class FoliateHost implements EngineHost, PanelHost {
       decode: this.#options.decodeImage ?? decodeImageBitmap,
       mode: () => this.#panelReadingMode(),
       turnPage: (direction) => {
+        // `next`/`prev` already no-op once disposed; the guard here keeps a
+        // panel decode that settles after teardown from even reaching them.
+        if (this.#disposed) return;
         if (direction === 1) this.next();
         else this.prev();
       },
-      emit: (payload) => this.emit("panel", payload),
+      // A panelise kicked off before `close()` can settle after it. Its emit is
+      // the continuation that must not reach listeners a disposed host no longer
+      // owns (SPEC §8) — the panel analogue of foliate's stranded frame work.
+      emit: (payload) => {
+        if (!this.#disposed) this.emit("panel", payload);
+      },
     });
   }
 
@@ -427,6 +454,12 @@ export class FoliateHost implements EngineHost, PanelHost {
    */
   async attach(container: HTMLElement): Promise<void> {
     const book = this.#requireBook("attach");
+    // Neutralize foliate's own async relayout-on-a-dead-view throws before its
+    // renderer — and its ResizeObserver / frame callbacks — can exist. `close()`
+    // orders away what it can; this catches the residue foliate never lets us
+    // order (a ResizeObserver delivery, a frame in a hidden tab). See
+    // {@link installFoliateRelayoutGuard}.
+    installFoliateRelayoutGuard(container.ownerDocument.defaultView);
     this.#releaseSandboxGuard?.();
     // foliate's renderer builds its iframe with the *module-global* document,
     // which is only usually the container's — guard both.
@@ -460,9 +493,34 @@ export class FoliateHost implements EngineHost, PanelHost {
     // added earlier is replayed by #handleCreateOverlay.
   }
 
-  async close(): Promise<void> {
+  /** Whether {@link close} has run (or is running). */
+  get disposed(): boolean {
+    return this.#disposed;
+  }
+
+  /**
+   * Tear the host down, once. Idempotent: concurrent or repeated calls share the
+   * single teardown promise, so a double `close()` (route change racing a manual
+   * dispose) neither runs twice nor throws.
+   *
+   * `#disposed` flips **synchronously, first**, before the first `await`: from
+   * here on every host-owned async continuation — panel emit/turn callbacks,
+   * `next`/`prev`/`goTo`, the panel methods, the page-provider prefetch — sees a
+   * disposed host and no-ops, so nothing the host queued can touch the renderer
+   * this method is nulling.
+   */
+  close(): Promise<void> {
+    this.#disposed = true;
+    this.#teardown ??= this.#teardownOnce();
+    return this.#teardown;
+  }
+
+  async #teardownOnce(): Promise<void> {
     const view = this.#view;
     this.#view = null;
+    // Stop the streamed-comic read-ahead before we wait on anything: no fetch
+    // it kicks off from here can matter, and it must not outlive the host.
+    this.#providerLoader?.dispose();
     try {
       if (view) {
         view.removeEventListener("relocate", this.#handleRelocate);
@@ -473,8 +531,9 @@ export class FoliateHost implements EngineHost, PanelHost {
         // queue a background-repaint frame (paginator.js `setStyles`) *after*
         // the drain below, which then dereferences the view/doc this teardown
         // nulls — surfacing async as `getComputedStyle` on a detached node or a
-        // read off a null view. Letting the load finish against the live view
-        // first moves that frame ahead of the drain, which then catches it.
+        // read off a null view. Letting *every* in-flight load finish against
+        // the live view first moves those frames ahead of the drain, which then
+        // catches them; a load left untracked is exactly how that frame escapes.
         await this.#settleNavigation(view.ownerDocument.defaultView);
         await drainAnimationFrame(view.ownerDocument.defaultView);
         view.close();
@@ -494,20 +553,20 @@ export class FoliateHost implements EngineHost, PanelHost {
     this.#progress = null;
     this.#handle = null;
     this.#annotations.clear();
-    this.#navigation = Promise.resolve();
+    this.#pending.clear();
     this.#panelNav = null;
     this.#providerLoader = null;
     this.#comicBytesByName = null;
   }
 
   /**
-   * Wait for the last-issued navigation to settle, bounded so a wedged load
+   * Wait for **all** in-flight navigations to settle, bounded so a wedged load
    * cannot hang {@link close}. Rejections are irrelevant here — `next`/`prev`
    * already report them and the caller of a failed `goTo` already saw it; all
    * teardown needs is for foliate to be done touching the live view.
    */
   async #settleNavigation(window: Window | null | undefined): Promise<void> {
-    const pending = this.#navigation.catch(() => {});
+    const pending = Promise.allSettled([...this.#pending]);
     const setTimer = window?.setTimeout ?? globalThis.setTimeout;
     await Promise.race([
       pending,
@@ -559,6 +618,7 @@ export class FoliateHost implements EngineHost, PanelHost {
    * (SPEC §5.4), so the renderer is driven directly.
    */
   async goTo(target: Locator): Promise<void> {
+    if (this.#disposed) return;
     const book = this.#requireBook("goTo");
     const resolved = resolveLocator(book, target, this.#progress);
     if (!resolved)
@@ -566,22 +626,39 @@ export class FoliateHost implements EngineHost, PanelHost {
     const navigation = this.#view?.renderer.goTo(resolved);
     // Tracked for teardown even though the caller awaits: `close()` can land
     // while this navigation is still loading a section (route change mid-turn).
-    this.#navigation = Promise.resolve(navigation).catch(() => {});
+    this.#track(navigation);
     await navigation;
   }
 
   next(): void {
-    const navigation = this.#view
-      ?.next()
-      .catch((cause) => this.#emitError("next failed", cause));
-    if (navigation) this.#navigation = navigation;
+    if (this.#disposed) return;
+    this.#track(
+      this.#view
+        ?.next()
+        .catch((cause) => this.#emitError("next failed", cause)),
+    );
   }
 
   prev(): void {
-    const navigation = this.#view
-      ?.prev()
-      .catch((cause) => this.#emitError("prev failed", cause));
-    if (navigation) this.#navigation = navigation;
+    if (this.#disposed) return;
+    this.#track(
+      this.#view
+        ?.prev()
+        .catch((cause) => this.#emitError("prev failed", cause)),
+    );
+  }
+
+  /**
+   * Register a possibly-still-loading navigation so {@link close} waits for it,
+   * self-removing on settle so the set stays to genuinely in-flight work.
+   * `close()` snapshots the set before it drains, and a disposed host issues no
+   * navigation, so nothing a late continuation kicks off can slip past teardown.
+   */
+  #track(navigation: Promise<unknown> | undefined): void {
+    if (!navigation) return;
+    const settled = Promise.resolve(navigation).catch(() => {});
+    this.#pending.add(settled);
+    void settled.finally(() => this.#pending.delete(settled));
   }
 
   setFlow(flow: Flow): void {
@@ -594,7 +671,8 @@ export class FoliateHost implements EngineHost, PanelHost {
     this.#applyRendererSettings();
     // A flipped RTL changes panel order (SPEC §5.3 step 6); re-emit so the UI's
     // current panel follows without a page turn.
-    if (appearance.rtl !== undefined) void this.#panelNav?.refresh();
+    if (appearance.rtl !== undefined && !this.#disposed)
+      void this.#panelNav?.refresh();
   }
 
   /**
@@ -713,34 +791,41 @@ export class FoliateHost implements EngineHost, PanelHost {
 
   /** Enter (or, with `false`, leave) panel mode. No-op without a comic. */
   enablePanelMode(on = true): void {
+    if (this.#disposed) return;
     if (on) void this.#panelNav?.enable();
     else this.#panelNav?.disable();
   }
 
   disablePanelMode(): void {
+    if (this.#disposed) return;
     this.#panelNav?.disable();
   }
 
   /** Advance: next panel within the page, else the next page's first panel. */
   panelNext(): void {
+    if (this.#disposed) return;
     void this.#panelNav?.next();
   }
 
   /** Retreat: previous panel, else the previous page's last panel. */
   panelPrev(): void {
+    if (this.#disposed) return;
     void this.#panelNav?.prev();
   }
 
   setFullPage(on: boolean): void {
+    if (this.#disposed) return;
     void this.#panelNav?.setFullPage(on);
   }
 
   toggleFullPage(): void {
+    if (this.#disposed) return;
     void this.#panelNav?.toggleFullPage();
   }
 
   /** The current panel, or `null` when the book is not a comic. */
   panelsForCurrentPage(): Promise<PanelRelocation | null> {
+    if (this.#disposed) return Promise.resolve(null);
     return this.#panelNav?.panelsForCurrentPage() ?? Promise.resolve(null);
   }
 
@@ -780,7 +865,7 @@ export class FoliateHost implements EngineHost, PanelHost {
     // Keep the panel controller on the page foliate just settled: in panel mode
     // this emits the landing panel (first on a forward turn, last on a backward
     // one), which is what carries panel-step across a page boundary.
-    if (this.#panelNav && detail.section) {
+    if (this.#panelNav && detail.section && !this.#disposed) {
       void this.#panelNav.onPageSettled(detail.section.current);
     }
   };
