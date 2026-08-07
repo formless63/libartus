@@ -17,6 +17,7 @@ import type { ServerDb } from "./db.js";
 import { kosyncRoutes } from "./routes/kosync.js";
 import type { FetchImpl } from "./routes/proxy.js";
 import { proxyRoutes } from "./routes/proxy.js";
+import { proxySourcesRoutes } from "./routes/proxy-sources.js";
 import { syncRoutes } from "./routes/sync.js";
 import type { ResolveHost } from "./ssrf.js";
 
@@ -59,6 +60,9 @@ export function createApp(opts: CreateAppOptions): Hono<AppEnv> {
   const api = new Hono<AppEnv>();
   api.use("*", bearerAuth(store, limiter));
   api.route("/", syncRoutes(db, store));
+  // Proxy-source management — same bearer auth; registers the creds the proxy
+  // injects, validated against the SAME SSRF host rules (SPEC §7.3, §10.4).
+  api.route("/proxy-sources", proxySourcesRoutes({ store, resolveHost }));
   app.route("/api/v1", api);
 
   // kosync surface — its own x-auth-user/x-auth-key scheme.
