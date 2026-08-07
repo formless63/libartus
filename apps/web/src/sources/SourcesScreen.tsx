@@ -17,6 +17,7 @@ import { bookQueryKeys } from "@libartus/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { webHttpClient } from "../platform.js";
+import { useLastSynced, useSyncNow, useSyncOnFocus } from "../sync/useSync.js";
 import {
   type AddSourceInput,
   type AddSourceResult,
@@ -59,6 +60,11 @@ export function SourcesScreen({ db, onBack, onBrowse }: SourcesScreenProps) {
 
   const syncQuery = useSyncServerConfig(db);
   const syncConfig = syncQuery.data;
+
+  // Manual + on-focus sync (M5-4). Enabled only once a sync server is connected.
+  const syncNow = useSyncNow(db);
+  const lastSynced = useLastSynced(db);
+  useSyncOnFocus(syncNow, Boolean(syncConfig));
 
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
@@ -167,18 +173,33 @@ export function SourcesScreen({ db, onBack, onBrowse }: SourcesScreenProps) {
             server’s password or API key, which live server-side.
           </p>
           {syncConfig ? (
-            <div className="flex flex-wrap items-center gap-3 rounded border border-[var(--ep-border)] p-3">
-              <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs text-emerald-900">
-                connected
-              </span>
-              <span className="text-sm">{syncConfig.url}</span>
-              <button
-                type="button"
-                onClick={handleClearSync}
-                className="ml-auto rounded border border-[var(--ep-border)] px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-[var(--ep-accent)]"
-              >
-                Disconnect
-              </button>
+            <div className="flex flex-col gap-3 rounded border border-[var(--ep-border)] p-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs text-emerald-900">
+                  connected
+                </span>
+                <span className="text-sm">{syncConfig.url}</span>
+                <button
+                  type="button"
+                  onClick={() => syncNow.mutate()}
+                  disabled={syncNow.isPending}
+                  className="ml-auto rounded border border-[var(--ep-border)] px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-[var(--ep-accent)] disabled:opacity-50"
+                >
+                  {syncNow.isPending ? "Syncing…" : "Sync now"}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearSync}
+                  className="rounded border border-[var(--ep-border)] px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-[var(--ep-accent)]"
+                >
+                  Disconnect
+                </button>
+              </div>
+              <p role="status" className="text-sm text-[var(--ep-muted)]">
+                {syncNow.isError
+                  ? `Sync failed: ${syncNow.error.message}`
+                  : describeLastSynced(lastSynced.data)}
+              </p>
             </div>
           ) : (
             <form onSubmit={handleSaveSync} className="flex flex-col gap-3">
@@ -393,6 +414,12 @@ export function SourcesScreen({ db, onBack, onBrowse }: SourcesScreenProps) {
       </div>
     </main>
   );
+}
+
+/** Human-readable "last synced" line for the sync-server status row (M5-4). */
+function describeLastSynced(at: number | undefined): string {
+  if (at === undefined) return "Not synced yet.";
+  return `Last synced ${new Date(at).toLocaleString()}.`;
 }
 
 function describeResult(result: AddSourceResult): string {
