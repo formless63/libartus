@@ -25,6 +25,15 @@ import type { PageProvider } from "../types.js";
  * colour scan compresses to a few MiB, so 64 MiB is generous headroom while
  * still refusing a provider that tries to stream something archive-sized down
  * the single-page path.
+ *
+ * This cap is a *backstop*. Because a {@link PageProvider} hands back a fully
+ * materialised `Uint8Array`, the guarantee that a hostile provider "can't OOM
+ * the tab" is upheld at the *fetch* seam — the provider streams the response and
+ * aborts the moment a running total crosses its own cap, so the bytes that reach
+ * here are already bounded. The check below then re-asserts the bound cheaply as
+ * defence in depth. The constant is deliberately duplicated on the connectors
+ * side rather than shared: SPEC §2 forbids an `engine → connectors` import, so
+ * the guard is structural, not a cross-package dependency.
  */
 export const DEFAULT_MAX_PAGE_BYTES = 64 * 1024 * 1024;
 
@@ -227,6 +236,9 @@ export function providerComicLoader(
           `page ${index}: provider returned no bytes`,
         );
       }
+      // Backstop: the provider should have aborted an oversized transfer while
+      // streaming (never materialising an unbounded body); re-assert the cap
+      // here cheaply as defence in depth (SPEC §10.1).
       if (bytes.byteLength > maxPageBytes) {
         throw new PageError(
           "too-large",

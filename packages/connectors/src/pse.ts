@@ -52,6 +52,22 @@ export interface PageProvider {
 export const PSE_PAGE_TOKEN = "{pageNumber}";
 
 /**
+ * Default per-page byte cap (64 MiB) — the *fetch-side* half of the streamed
+ * comic's "can't OOM the tab" guarantee (SPEC §10.1). A streamed page is a
+ * single image; even a large colour scan is a few MiB, so this is generous
+ * headroom while still refusing a provider that streams something archive-sized
+ * down the single-page path.
+ *
+ * The cap is enforced *before/while* the body is buffered (see
+ * {@link readBodyCapped}), not after — a hostile provider must not be able to
+ * materialise more than ~cap+one-chunk bytes. The reader engine keeps an
+ * independent post-materialisation cap of its own as a cheap backstop; this
+ * constant is deliberately duplicated on the engine side (SPEC §2 forbids a
+ * cross-package import), not shared through one.
+ */
+export const DEFAULT_MAX_PAGE_BYTES = 64 * 1024 * 1024;
+
+/**
  * Substitutes the `{pageNumber}` token in an OPDS-PSE URL template with a
  * concrete page number. All occurrences are replaced. The caller decides the
  * numbering base (PSE is 0-based; a native endpoint may be 1-based — see
@@ -73,6 +89,99 @@ export class PageFetchError extends Error {
   }
 }
 
+/**
+ * Thrown when a page exceeds the per-page byte cap (SPEC §10.1). Raised *before*
+ * the whole body is buffered — either from a declared `Content-Length` that
+ * already exceeds the cap (no body read at all) or from the running total
+ * crossing the cap mid-stream, at which point the response body is cancelled.
+ * `bytes` is the offending size (the declared length, or the bytes seen so far).
+ */
+export class PageTooLargeError extends Error {
+  readonly url: string;
+  readonly bytes: number;
+  readonly cap: number;
+  constructor(url: string, bytes: number, cap: number) {
+    super(`Page exceeds the ${cap}-byte cap (${bytes} bytes): ${url}`);
+    this.name = "PageTooLargeError";
+    this.url = url;
+    this.bytes = bytes;
+    this.cap = cap;
+  }
+}
+
+/**
+ * Read a response body into bytes without ever materialising more than
+ * ~`maxBytes`+one-chunk (SPEC §10.1). The cap is checked *before/during*
+ * buffering, so a hostile page provider cannot OOM the tab before a
+ * post-buffer size check would run:
+ *
+ *  1. If `Content-Length` is present and already exceeds the cap, reject
+ *     immediately without reading a single body byte.
+ *  2. Otherwise stream `res.body`, accumulating chunks against a running total,
+ *     and the moment that total exceeds the cap cancel the stream and throw —
+ *     so a missing or lying `Content-Length` cannot get past the cap either.
+ *
+ * Falls back to `arrayBuffer()` only when the response exposes no readable body
+ * stream (e.g. an empty/204 body), still enforcing the cap on the result.
+ */
+async function readBodyCapped(
+  res: Response,
+  url: string,
+  maxBytes: number,
+): Promise<Uint8Array> {
+  const declared = res.headers.get("content-length");
+  if (declared !== null) {
+    const n = Number(declared);
+    // Fail fast on a trustworthy oversized length; never touch the body.
+    if (Number.isFinite(n) && n > maxBytes) {
+      throw new PageTooLargeError(url, n, maxBytes);
+    }
+  }
+
+  const body = res.body;
+  if (!body) {
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (bytes.byteLength > maxBytes) {
+      throw new PageTooLargeError(url, bytes.byteLength, maxBytes);
+    }
+    return bytes;
+  }
+
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        // Stop the transfer — do not read past ~cap+one-chunk.
+        await reader.cancel();
+        throw new PageTooLargeError(url, total, maxBytes);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    // No-op after a cancel(); harmless on the normal completion path.
+    try {
+      reader.releaseLock();
+    } catch {
+      // Reader already released (e.g. after cancel); nothing to do.
+    }
+  }
+
+  if (chunks.length === 1) return chunks[0] as Uint8Array;
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
 /** Options for building a `PageProvider` over a `{pageNumber}` URL template. */
 export interface PageProviderOptions {
   /** Headers to attach to every page request (e.g. an auth header). */
@@ -85,6 +194,14 @@ export interface PageProviderOptions {
   indexOffset?: number;
   /** `pse:lastRead` (0-based) to surface on the provider, when known. */
   lastRead?: number;
+  /**
+   * Per-page byte cap, enforced *before/while* the body is buffered so a
+   * hostile provider can't OOM the tab (SPEC §10.1). Default
+   * {@link DEFAULT_MAX_PAGE_BYTES} (64 MiB). A page whose declared
+   * `Content-Length` or streamed running total exceeds this rejects with
+   * {@link PageTooLargeError}.
+   */
+  maxPageBytes?: number;
 }
 
 /**
@@ -100,6 +217,7 @@ export function pageProviderFromTemplate(
 ): PageProvider {
   const offset = options.indexOffset ?? 0;
   const headers = options.headers;
+  const maxPageBytes = options.maxPageBytes ?? DEFAULT_MAX_PAGE_BYTES;
   const provider: PageProvider = {
     count,
     async fetchPage(index: number): Promise<Uint8Array> {
@@ -111,7 +229,9 @@ export function pageProviderFromTemplate(
       const url = fillPageTemplate(template, index + offset);
       const res = await http.fetch(url, headers ? { headers } : undefined);
       if (!res.ok) throw new PageFetchError(url, res.status);
-      return new Uint8Array(await res.arrayBuffer());
+      // Enforce the size cap before/while buffering — never `arrayBuffer()` an
+      // unbounded body (SPEC §10.1).
+      return readBodyCapped(res, url, maxPageBytes);
     },
   };
   if (options.lastRead !== undefined) {

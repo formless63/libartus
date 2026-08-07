@@ -70,10 +70,12 @@ export {
 export * from "./presets/index.js";
 // OPDS-PSE page streaming + the shared PageProvider abstraction (SPEC §6.4).
 export {
+  DEFAULT_MAX_PAGE_BYTES,
   fillPageTemplate,
   PageFetchError,
   type PageProvider,
   type PageProviderOptions,
+  PageTooLargeError,
   PSE_PAGE_TOKEN,
   pageProviderFromAcquisition,
   pageProviderFromTemplate,

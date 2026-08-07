@@ -13,10 +13,12 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_MAX_PAGE_BYTES,
   fillPageTemplate,
   type HttpClient,
   opdsFeedToCatalog,
   PageFetchError,
+  PageTooLargeError,
   pageProviderFromAcquisition,
   pageProviderFromTemplate,
   parseOpdsFeed,
@@ -160,5 +162,138 @@ describe("PageFetchError", () => {
     };
     const provider = pageProviderFromTemplate(client, "/s/{pageNumber}", 3);
     await expect(provider.fetchPage(0)).rejects.toBeInstanceOf(PageFetchError);
+  });
+});
+
+describe("per-page size cap (§10.1 — cannot OOM before the check)", () => {
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+
+  /**
+   * A response whose body is a counting stream. `chunkCount === undefined`
+   * streams forever (a hostile provider ignoring the cap). `pulled()` reports
+   * how many body bytes were ever produced — a normal `arrayBuffer()` would pull
+   * everything; the streaming guard must keep this bounded to ~cap+one-chunk.
+   */
+  function countingResponse(opts: {
+    chunkSize: number;
+    chunkCount?: number;
+    contentLength?: number;
+  }): { res: Response; pulled: () => number; cancelled: () => boolean } {
+    let pulled = 0;
+    let produced = 0;
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (opts.chunkCount !== undefined && produced >= opts.chunkCount) {
+          controller.close();
+          return;
+        }
+        produced += 1;
+        pulled += opts.chunkSize;
+        controller.enqueue(new Uint8Array(opts.chunkSize));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const headers = new Headers();
+    if (opts.contentLength !== undefined) {
+      headers.set("content-length", String(opts.contentLength));
+    }
+    return {
+      res: new Response(stream, { status: 200, headers }),
+      pulled: () => pulled,
+      cancelled: () => cancelled,
+    };
+  }
+
+  /** Run `fetchPage(0)`, asserting it rejects with `PageTooLargeError`. */
+  async function expectTooLarge(client: HttpClient, cap: number) {
+    const provider = pageProviderFromTemplate(client, "/s/{pageNumber}", 1, {
+      maxPageBytes: cap,
+    });
+    let err: unknown;
+    await provider.fetchPage(0).then(
+      () => {
+        throw new Error("expected fetchPage to reject");
+      },
+      (e) => {
+        err = e;
+      },
+    );
+    expect(err).toBeInstanceOf(PageTooLargeError);
+    return err as PageTooLargeError;
+  }
+
+  it("(a) rejects an oversized Content-Length without reading the body", async () => {
+    const cap = 1024;
+    const chunkSize = 256;
+    const stream = countingResponse({ chunkSize, contentLength: cap + 1 });
+    const err = await expectTooLarge(
+      {
+        async fetch() {
+          return stream.res;
+        },
+      },
+      cap,
+    );
+    // The declared length is what tripped the guard, before any streaming.
+    expect(err.bytes).toBe(cap + 1);
+    // Fail-fast: the body was never drained (at most the stream's own eager
+    // one-chunk lookahead buffer was produced — never our accumulating read).
+    expect(stream.pulled()).toBeLessThanOrEqual(chunkSize);
+    expect(stream.cancelled()).toBe(false);
+  });
+
+  it("(b) aborts an unbounded stream at ~cap without buffering it all", async () => {
+    const cap = 1024;
+    const chunkSize = 256;
+    // No Content-Length — the running-total guard is the only defence.
+    const stream = countingResponse({ chunkSize });
+    const err = await expectTooLarge(
+      {
+        async fetch() {
+          return stream.res;
+        },
+      },
+      cap,
+    );
+    // We accumulated no more than ~cap+one-chunk before aborting, and cancelled
+    // the transfer rather than draining the (infinite) stream.
+    expect(err.bytes).toBeLessThanOrEqual(cap + chunkSize);
+    expect(stream.cancelled()).toBe(true);
+    // Producer side is bounded too (cap + our read + one eager lookahead).
+    expect(stream.pulled()).toBeLessThanOrEqual(cap + 2 * chunkSize);
+  });
+
+  it("(b') aborts even when Content-Length lies about being small", async () => {
+    const cap = 1024;
+    const chunkSize = 256;
+    const stream = countingResponse({ chunkSize, contentLength: 10 });
+    const err = await expectTooLarge(
+      {
+        async fetch() {
+          return stream.res;
+        },
+      },
+      cap,
+    );
+    expect(err.bytes).toBeLessThanOrEqual(cap + chunkSize);
+    expect(stream.cancelled()).toBe(true);
+    expect(stream.pulled()).toBeLessThanOrEqual(cap + 2 * chunkSize);
+  });
+
+  it("(c) a normal-size page still loads identically", async () => {
+    const { client } = pageStub(PNG);
+    const provider = pageProviderFromTemplate(client, "/s/{pageNumber}", 1, {
+      maxPageBytes: 1024,
+    });
+    const bytes = await provider.fetchPage(0);
+    expect(bytes).toBeInstanceOf(Uint8Array);
+    expect([...bytes]).toEqual([...PNG]);
+  });
+
+  it("defaults the cap to 64 MiB when unset", () => {
+    expect(DEFAULT_MAX_PAGE_BYTES).toBe(64 * 1024 * 1024);
   });
 });
