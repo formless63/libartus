@@ -114,6 +114,36 @@ describe("proxy credential handling (SSRF guard: auth strip + inject)", () => {
   });
 });
 
+// F4: a compromised/hostile configured book server must not be able to plant a
+// cookie or an auth prompt on our sync-server origin via response headers.
+describe("proxy response header hygiene (SSRF guard: strip cred headers)", () => {
+  it("strips Set-Cookie / WWW-Authenticate but keeps benign headers", async () => {
+    const { impl } = recordingFetch(
+      () =>
+        new Response("body", {
+          status: 200,
+          headers: {
+            "set-cookie": "sid=abc; Path=/; HttpOnly",
+            "www-authenticate": 'Basic realm="upstream"',
+            "proxy-authenticate": "Basic",
+            "content-type": "text/plain",
+          },
+        }),
+    );
+    const { t, token } = await setup({
+      fetchImpl: impl,
+      resolveHost: resolveTo("203.0.113.1"),
+    });
+    const res = await t.app.request("/proxy/kavita/api/me", bearer(token));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(res.headers.get("www-authenticate")).toBeNull();
+    expect(res.headers.get("proxy-authenticate")).toBeNull();
+    expect(res.headers.get("content-type")).toBe("text/plain"); // benign header survives
+    expect(await res.text()).toBe("body");
+  });
+});
+
 describe("proxy SSRF address guards", () => {
   it("rejects a link-local (169.254) target", async () => {
     const { impl, calls } = recordingFetch(() => new Response("x"));

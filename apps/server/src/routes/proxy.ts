@@ -16,6 +16,10 @@
  *  - The inbound client `Authorization` (and cookies) are stripped; the stored
  *    server-side creds are injected. The client's bearer never reaches upstream,
  *    and the upstream creds never reach the client.
+ *  - On the response path, credential/scope-carrying upstream headers
+ *    (`Set-Cookie`, `WWW-Authenticate`, `Proxy-Authenticate`, …) are stripped so
+ *    a compromised/hostile book server can't plant a cookie or an auth prompt on
+ *    our sync-server origin (audit F4).
  */
 
 import { Hono } from "hono";
@@ -54,13 +58,30 @@ const STRIP_REQUEST_HEADERS = new Set([
   "x-real-ip",
 ]);
 
-/** Response headers dropped on the way back (fetch already decoded the body). */
+/**
+ * Response headers dropped on the way back. Two groups:
+ *
+ *  - Hop-by-hop / framing headers that don't apply after `fetch` decoded the
+ *    body (`content-encoding`, `content-length`, …).
+ *  - Credential / scope-carrying headers a compromised or hostile configured
+ *    book server could use to attack OUR sync-server origin (audit F4): a
+ *    `Set-Cookie` would plant a cookie on the proxy origin (session fixation /
+ *    injection) and a `WWW-Authenticate` / `Proxy-Authenticate` would pop a
+ *    browser auth prompt that appears to come from us. The proxy speaks only in
+ *    bodies + benign headers, so none of these ever belong on the client path.
+ */
 const STRIP_RESPONSE_HEADERS = new Set([
   "content-encoding",
   "content-length",
   "transfer-encoding",
   "connection",
   "keep-alive",
+  "set-cookie",
+  "set-cookie2",
+  "www-authenticate",
+  "proxy-authenticate",
+  "authentication-info",
+  "proxy-authentication-info",
 ]);
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
@@ -169,7 +190,12 @@ export function proxyRoutes(deps: ProxyDeps): Hono<AppEnv> {
   return r;
 }
 
-/** Copy an upstream response back to the client, dropping hop-by-hop headers. */
+/**
+ * Copy an upstream response back to the client, dropping hop-by-hop framing
+ * headers AND any credential/scope-carrying headers (see
+ * {@link STRIP_RESPONSE_HEADERS}) so a hostile book server can't land a cookie
+ * or an auth prompt on our origin.
+ */
 function passthrough(upstream: Response): Response {
   const headers = new Headers();
   for (const [k, v] of upstream.headers) {

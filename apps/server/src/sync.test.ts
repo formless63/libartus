@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { RateLimiter } from "./auth.js";
-import { authed, makeTestServer, type TestServer } from "./testing.js";
+import {
+  authed,
+  fromPeer,
+  makeTestServer,
+  type TestServer,
+} from "./testing.js";
 
 const KEY = "a".repeat(64); // a plausible sha256 bookKey
 
@@ -51,6 +56,62 @@ describe("rate limiting auth failures", () => {
     expect((await req()).status).toBe(401);
     expect((await req()).status).toBe(401); // 3rd failure crosses threshold
     expect((await req()).status).toBe(429); // now limited
+  });
+});
+
+// F2: the limiter must bucket on the REAL socket peer, not a client-forgeable
+// forwarded header, so a direct attacker can't rotate their brute-force budget.
+describe("rate limiting keys on the real socket peer (SPEC §10.4)", () => {
+  const bad = "Bearer wrong";
+
+  it("buckets by socket peer; a different peer keeps its own budget", async () => {
+    const limiter = new RateLimiter(2, 60_000);
+    const s = await makeTestServer({ rateLimiter: limiter });
+    const fail = (peer: string) =>
+      s.app.request(
+        "/api/v1/positions/x",
+        { headers: { authorization: bad } },
+        fromPeer(peer),
+      );
+
+    expect((await fail("10.0.0.1")).status).toBe(401);
+    expect((await fail("10.0.0.1")).status).toBe(401);
+    expect((await fail("10.0.0.1")).status).toBe(429); // peer A exhausted
+    expect((await fail("10.0.0.2")).status).toBe(401); // peer B unaffected
+  });
+
+  it("ignores X-Forwarded-For without a trusted-proxy config (attacker can't rotate)", async () => {
+    const limiter = new RateLimiter(2, 60_000);
+    const s = await makeTestServer({ rateLimiter: limiter }); // default: trust nothing
+    const attack = (xff: string) =>
+      s.app.request(
+        "/api/v1/positions/x",
+        { headers: { authorization: bad, "x-forwarded-for": xff } },
+        fromPeer("198.51.100.7"), // one real peer, rotating XFF
+      );
+
+    expect((await attack("1.1.1.1")).status).toBe(401);
+    expect((await attack("2.2.2.2")).status).toBe(401);
+    expect((await attack("3.3.3.3")).status).toBe(429); // still one bucket
+  });
+
+  it("honors X-Forwarded-For only when behind a configured trusted proxy", async () => {
+    const limiter = new RateLimiter(2, 60_000);
+    const s = await makeTestServer({
+      rateLimiter: limiter,
+      trustedProxyHops: 1,
+    });
+    const fail = (client: string) =>
+      s.app.request(
+        "/api/v1/positions/x",
+        { headers: { authorization: bad, "x-forwarded-for": client } },
+        fromPeer("10.0.0.9"), // the trusted proxy is the socket peer
+      );
+
+    expect((await fail("1.1.1.1")).status).toBe(401);
+    expect((await fail("1.1.1.1")).status).toBe(401);
+    expect((await fail("1.1.1.1")).status).toBe(429); // real client 1 exhausted
+    expect((await fail("2.2.2.2")).status).toBe(401); // distinct client, own budget
   });
 });
 

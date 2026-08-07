@@ -6,12 +6,15 @@
  *    time (see {@link ServerStore.verifyToken}).
  *  - A shared failure rate-limiter across both auth surfaces: repeated bad
  *    credentials from one client are throttled (429) so tokens/keys can't be
- *    brute-forced.
+ *    brute-forced. The bucket is keyed on the REAL socket peer, not a forgeable
+ *    forwarded header, so a direct attacker can't rotate their budget (see
+ *    {@link clientKey}).
  *
  * The kosync surface has its own header scheme (`x-auth-user`/`x-auth-key`) and
  * calls {@link RateLimiter} directly from its handlers.
  */
 
+import { getConnInfo } from "@hono/node-server/conninfo";
 import type { Context, MiddlewareHandler } from "hono";
 import type { ServerStore } from "./store.js";
 
@@ -58,11 +61,64 @@ export class RateLimiter {
   }
 }
 
-/** Best-effort client key for rate-limiting (first XFF hop, else a constant). */
-export function clientKey(c: Context): string {
-  const xff = c.req.header("x-forwarded-for");
-  if (xff) return xff.split(",")[0]?.trim() || "unknown";
-  return c.req.header("x-real-ip") ?? "unknown";
+/**
+ * Function that derives the rate-limit bucket key from a request. Configured
+ * once (with the trusted-proxy hop count) and shared across both auth surfaces.
+ */
+export type ClientKeyFn = (c: Context) => string;
+
+/**
+ * The real socket peer address, via `@hono/node-server`'s conninfo helper. This
+ * is the TCP remote address the server actually accepted the connection from —
+ * NOT anything the client can forge. Returns `undefined` when unavailable (e.g.
+ * an in-process `app.request(...)` test with no injected socket env).
+ */
+function socketPeer(c: Context): string | undefined {
+  try {
+    return getConnInfo(c).remote.address;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Client key for the failure rate-limiter (SPEC §10.4). Security-critical: the
+ * kosync `x-auth-key` = md5(password) surface is brute-forceable, so the bucket
+ * MUST NOT be attacker-controllable — otherwise an attacker reaching the server
+ * directly rotates `X-Forwarded-For` to mint a fresh budget per request and
+ * defeats the limiter (audit F2).
+ *
+ * Therefore we key on the REAL socket peer by default and trust forwarded
+ * headers ONLY when explicitly configured behind reverse proxies via
+ * `trustedHops` (the number of trusted proxy hops in front of the server; set
+ * from the `TRUST_PROXY_HOPS` env in `main.ts`, default 0 = trust nothing):
+ *
+ *  - `trustedHops === 0` (default): always the socket peer. `X-Forwarded-For` /
+ *    `X-Real-IP` are IGNORED — a direct attacker cannot rotate their bucket.
+ *  - `trustedHops === n`: the client is the address `n` hops to the left of the
+ *    socket peer in the `[...X-Forwarded-For, socketPeer]` chain (each proxy
+ *    appends the address it saw). If the chain is shorter than `n` (spoofed /
+ *    misconfigured), we clamp to the left-most entry rather than trusting a
+ *    forged tail. When no usable `X-Forwarded-For` is present we honour a single
+ *    `X-Real-IP` (nginx `real_ip`), else fall back to the socket peer.
+ */
+export function clientKey(c: Context, trustedHops = 0): string {
+  const peer = socketPeer(c);
+  if (trustedHops > 0) {
+    const xff = c.req.header("x-forwarded-for");
+    if (xff) {
+      const forwarded = xff
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const chain = [...forwarded, peer ?? "unknown"];
+      const idx = chain.length - 1 - trustedHops;
+      return chain[Math.max(0, idx)] ?? peer ?? "unknown";
+    }
+    const realIp = c.req.header("x-real-ip")?.trim();
+    if (realIp) return realIp;
+  }
+  return peer ?? "unknown";
 }
 
 /** Parse a `Bearer <token>` Authorization header. */
@@ -81,9 +137,10 @@ function bearerToken(c: Context): string | null {
 export function bearerAuth(
   store: ServerStore,
   limiter: RateLimiter,
+  getClientKey: ClientKeyFn = clientKey,
 ): MiddlewareHandler {
   return async (c, next) => {
-    const key = clientKey(c);
+    const key = getClientKey(c);
     if (limiter.isLimited(key)) {
       return c.json({ error: "too many failed attempts" }, 429);
     }

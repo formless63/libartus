@@ -22,7 +22,7 @@
 import { type Database, putPosition } from "@libartus/data";
 import { type Context, Hono } from "hono";
 import type { AppEnv } from "../app.js";
-import { clientKey, type RateLimiter } from "../auth.js";
+import { type ClientKeyFn, clientKey, type RateLimiter } from "../auth.js";
 import type { ServerStore } from "../store.js";
 
 /** kosync stores/returns unix *seconds*, matching the reference server. */
@@ -44,6 +44,7 @@ export function kosyncRoutes(
   store: ServerStore,
   limiter: RateLimiter,
   now: () => number = Date.now,
+  getClientKey: ClientKeyFn = clientKey,
 ): Hono<AppEnv> {
   const r = new Hono<AppEnv>();
 
@@ -67,14 +68,14 @@ export function kosyncRoutes(
 
   // ── credential check ────────────────────────────────────────────────────
   r.get("/users/auth", (c) => {
-    const auth = authenticate(c, store, limiter);
+    const auth = authenticate(c, store, limiter, getClientKey);
     if (auth.error) return auth.error;
     return c.json({ authorized: "OK" }, 200);
   });
 
   // ── push progress ───────────────────────────────────────────────────────
   r.put("/syncs/progress", async (c) => {
-    const auth = authenticate(c, store, limiter);
+    const auth = authenticate(c, store, limiter, getClientKey);
     if (auth.error) return auth.error;
 
     const body = (await c.req.json().catch(() => null)) as Record<
@@ -117,7 +118,7 @@ export function kosyncRoutes(
 
   // ── pull progress ───────────────────────────────────────────────────────
   r.get("/syncs/progress/:document", (c) => {
-    const auth = authenticate(c, store, limiter);
+    const auth = authenticate(c, store, limiter, getClientKey);
     if (auth.error) return auth.error;
     const document = c.req.param("document");
     const row = store.getKosyncProgress(auth.username, document);
@@ -136,8 +137,9 @@ function authenticate(
   c: Context<AppEnv>,
   store: ServerStore,
   limiter: RateLimiter,
+  getClientKey: ClientKeyFn = clientKey,
 ): { username: string; error?: undefined } | { username: ""; error: Response } {
-  const key = clientKey(c);
+  const key = getClientKey(c);
   if (limiter.isLimited(key)) {
     return { username: "", error: c.json({ message: "Unauthorized" }, 429) };
   }

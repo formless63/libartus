@@ -18,9 +18,16 @@
  *     proxy handler, which re-runs {@link assertHostAllowed} on each hop).
  *
  * DNS resolution is injected (`ResolveHost`) so tests exercise every branch
- * without touching the network, and so a single lookup result is reused for
- * both the check and the fetch (closing the classic TOCTOU rebinding gap is a
- * follow-up; documented in OPEN).
+ * without touching the network.
+ *
+ * RECORDED RISK — DNS-rebinding TOCTOU (audit F1, deferred to hardening task
+ * P-10): this guard resolves+classifies the host, then the proxy handler issues
+ * a SEPARATE `fetch`, which resolves the host AGAIN. A hostile authoritative DNS
+ * server can answer the check with a public address and the fetch with an
+ * internal one (short-TTL rebinding), slipping past classification. Closing this
+ * requires pinning the checked IP into the actual connection (a custom
+ * dispatcher/lookup that hands `fetch` the exact validated address) — a larger
+ * change tracked separately as P-10, deliberately NOT fixed here.
  */
 
 import { isIP } from "node:net";

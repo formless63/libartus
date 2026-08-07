@@ -35,6 +35,7 @@ export async function makeTestServer(
     resolveHost: over.resolveHost,
     rateLimiter: limiter,
     now: over.now,
+    trustedProxyHops: over.trustedProxyHops,
   });
   return {
     app,
@@ -43,6 +44,24 @@ export async function makeTestServer(
     db: serverDb.db,
     raw: serverDb.raw,
     limiter,
+  };
+}
+
+/**
+ * Env bindings that make `@hono/node-server`'s `getConnInfo` report a fixed
+ * socket peer, so `app.request(path, init, fromPeer("1.2.3.4"))` exercises the
+ * peer-keyed rate-limiter (SPEC §10.4) without opening a real socket.
+ */
+export function fromPeer(address: string): {
+  incoming: { socket: { remoteAddress: string; remoteFamily: string } };
+} {
+  return {
+    incoming: {
+      socket: {
+        remoteAddress: address,
+        remoteFamily: address.includes(":") ? "IPv6" : "IPv4",
+      },
+    },
   };
 }
 
