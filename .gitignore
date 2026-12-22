@@ -15,3 +15,5 @@ docker/dev-servers/library/
 .DS_Store
 dist-ts/
 *.tsbuildinfo
+.state/
+*.bak-*
